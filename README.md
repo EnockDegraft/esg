@@ -11,6 +11,10 @@ Built with Next.js, React, TypeScript and MySQL.
 3. `npm run db:migrate`
 4. `npm run dev`, then open http://localhost:3000
 
+## Email
+
+Each submission and exclusion referral is emailed to `ESG_UNIT_EMAILS` with a PDF of the form. Set the `SMTP_*` and `MAIL_FROM` settings for real sending (required in production). Without `SMTP_HOST`, in development, emails are written to `storage/mail-preview/` instead. Run `npm run mail:send` every few minutes (cron or Task Scheduler) to retry any that failed.
+
 ## Checks
 
 - `npm test` runs the unit tests, including the rules engine.

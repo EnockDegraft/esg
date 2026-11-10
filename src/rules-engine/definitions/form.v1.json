@@ -68,6 +68,10 @@
         { "code": "OTHER_4", "label": "Other 4" }
       ]
     },
+    { "key": "reg_other_1_name", "row": "37", "section": "s4_regulatory", "type": "text", "required": false, "label": "Other 1: type permit / document" },
+    { "key": "reg_other_2_name", "row": "37", "section": "s4_regulatory", "type": "text", "required": false, "label": "Other 2: type permit / document" },
+    { "key": "reg_other_3_name", "row": "38", "section": "s4_regulatory", "type": "text", "required": false, "label": "Other 3: type permit / document" },
+    { "key": "reg_other_4_name", "row": "38", "section": "s4_regulatory", "type": "text", "required": false, "label": "Other 4: type permit / document" },
     { "key": "q5_1_epa_permit", "row": "43", "section": "s5_1_permits", "type": "yesno", "required": true, "label": "Does the business require an EPA permit?" },
     { "key": "q5_1_critical_sector", "row": "44", "section": "s5_1_permits", "type": "yesno", "required": true, "label": "Is the business within any of the BOG's five (5) critical sectors? (Agriculture and Forestry, Construction and Real Estate, Oil and Gas, Mining, Manufacturing, Power and Energy)" },
     { "key": "q5_1_regulated_sector", "row": "45", "section": "s5_1_permits", "type": "yesno", "required": true, "label": "Beyond basic business registration, does the business operate in a sector which requires regulatory permits and licences due to inherent E&S risks and impacts?" },

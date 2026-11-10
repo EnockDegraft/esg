@@ -2,7 +2,7 @@ import 'server-only';
 import type { PoolConnection } from 'mysql2/promise';
 import { type AnswersPatch, type AnswerValue, type CommentsPatch, engineInput } from '@/applications/answers';
 import { FIELD_COLUMNS, type DraftField, type DraftFields, type DraftPatch, formatReference, missingFields } from '@/applications/fields';
-import { currentEngine, evaluate } from '@/rules-engine';
+import { type Category, currentEngine, evaluate, type FiredRule } from '@/rules-engine';
 import { audit } from './audit';
 import type { SessionUser } from './auth/session';
 import { hasRole } from './auth/roles';
@@ -27,6 +27,18 @@ export interface ApplicationView {
   comments: Record<string, string>;
   /** True when the viewer may change it: the owning RM, while it is a draft. */
   editable: boolean;
+  /** When the RM ticked the attestation on submit. */
+  rmAttestedAt: Date | null;
+  /** The result the server recorded on submit or referral. Null while a draft. */
+  official: OfficialResult | null;
+}
+
+export interface OfficialResult {
+  category: Category | null;
+  blocked: boolean;
+  ruleSetVersion: number;
+  firedRules: FiredRule[];
+  computedAt: Date;
 }
 
 /** A refusal the route handler turns into an HTTP status. */
@@ -61,6 +73,7 @@ type Row = Record<DraftField, unknown> & {
   row_version: number;
   updated_at: Date;
   submitted_at: Date | null;
+  rm_attested_at: Date | null;
 };
 
 interface AnswerRow {
@@ -83,7 +96,26 @@ async function loadAnswers(id: number, runner: PoolConnection | ReturnType<typeo
   return { answers, comments };
 }
 
-function toView(row: Row, viewer: SessionUser, extra: Pick<ApplicationView, 'answers' | 'comments'>): ApplicationView {
+interface ResultRow {
+  category: Category | null;
+  blocked: number;
+  rule_set_version: number;
+  fired_rules: unknown;
+  computed_at: Date;
+}
+
+async function loadOfficial(id: number): Promise<OfficialResult | null> {
+  const [r] = await query<ResultRow>(
+    `SELECT category, blocked, rule_set_version, fired_rules, computed_at FROM category_results
+      WHERE application_id = ? AND is_official = TRUE ORDER BY computed_at DESC, id DESC LIMIT 1`,
+    [id],
+  );
+  if (!r) return null;
+  const fired = typeof r.fired_rules === 'string' ? JSON.parse(r.fired_rules) : r.fired_rules;
+  return { category: r.category, blocked: !!r.blocked, ruleSetVersion: r.rule_set_version, firedRules: fired as FiredRule[], computedAt: r.computed_at };
+}
+
+function toView(row: Row, viewer: SessionUser | null, extra: Pick<ApplicationView, 'answers' | 'comments' | 'official'>): ApplicationView {
   const fields = Object.fromEntries(FIELDS.map((f) => [f, row[f] ?? null])) as DraftFields;
   if (typeof row.sdgs === 'string') fields.sdgs = JSON.parse(row.sdgs) as DraftFields['sdgs'];
   if (row.customerSinceYear !== null) fields.customerSinceYear = Number(row.customerSinceYear);
@@ -99,7 +131,8 @@ function toView(row: Row, viewer: SessionUser, extra: Pick<ApplicationView, 'ans
     submittedAt: row.submitted_at,
     fields,
     ...extra,
-    editable: row.status === 'DRAFT' && row.rm_user_id === viewer.id,
+    editable: viewer !== null && row.status === 'DRAFT' && row.rm_user_id === viewer.id,
+    rmAttestedAt: row.rm_attested_at,
   };
 }
 
@@ -140,15 +173,27 @@ export async function createDraft(user: SessionUser, ip: string | null): Promise
   });
 }
 
-/** The application, or null when it does not exist or the viewer may not see it (both look the same). */
-export async function getApplication(id: number, viewer: SessionUser): Promise<ApplicationView | null> {
+async function load(id: number, viewer: SessionUser | null): Promise<ApplicationView | null> {
   const [row] = await query<Row>(
-    `SELECT a.id, a.reference_no, a.status, a.rm_user_id, u.display_name AS rm_name, a.form_version, a.row_version, a.updated_at, a.submitted_at, ${SELECT_FIELDS}
+    `SELECT a.id, a.reference_no, a.status, a.rm_user_id, u.display_name AS rm_name, a.form_version, a.row_version, a.updated_at,
+            a.submitted_at, a.rm_attested_at, ${SELECT_FIELDS}
        FROM applications a JOIN users u ON u.id = a.rm_user_id
       WHERE a.id = ?`,
     [id],
   );
-  return row && canView(row, viewer) ? toView(row, viewer, await loadAnswers(row.id)) : null;
+  if (!row || (viewer && !canView(row, viewer))) return null;
+  const official = row.status === 'DRAFT' ? null : await loadOfficial(row.id);
+  return toView(row, viewer, { ...(await loadAnswers(row.id)), official });
+}
+
+/** The application, or null when it does not exist or the viewer may not see it (both look the same). */
+export function getApplication(id: number, viewer: SessionUser): Promise<ApplicationView | null> {
+  return load(id, viewer);
+}
+
+/** For background jobs (email, PDF) that act for the system, not a user. Never editable. */
+export function getApplicationForSystem(id: number): Promise<ApplicationView | null> {
+  return load(id, null);
 }
 
 export interface DraftChanges {
@@ -223,62 +268,6 @@ export async function saveDraft(
       }
     });
   }
-
-  const saved = await getApplication(id, user);
-  if (!saved) throw new ApplicationError(404, 'Application not found.');
-  return saved;
-}
-
-/**
- * Submits a draft. The server re-evaluates the saved answers and never uses a category from the browser;
- * the result is stored with its rule set version and fired rules.
- * Phase 1, step 5: only an exclusion-list referral (row 25 = Yes) can be submitted. It becomes REFERRED.
- * Submitting a completed form (status SUBMITTED, category A/B/C) arrives in build step 10.
- */
-export async function submitApplication(id: number, user: SessionUser, rowVersion: number, ip: string | null): Promise<ApplicationView> {
-  const app = await getApplication(id, user);
-  if (!app) throw new ApplicationError(404, 'Application not found.');
-  if (!app.editable) throw new ApplicationError(409, 'This application has already been submitted.');
-  if (app.rowVersion !== rowVersion) {
-    throw new ApplicationError(409, 'This application was changed in another window. Reload to see the latest version.');
-  }
-
-  const result = evaluate(currentEngine, engineInput(app.fields, app.answers));
-  if (!result.blocked) throw new ApplicationError(409, 'Complete every page before submitting. Submitting a full form arrives in build step 10.');
-  const missing = missingFields(app.fields);
-  if (missing.length > 0) throw new ApplicationError(400, 'Some required fields are still blank.', missing);
-
-  await transaction(async (conn) => {
-    // The row_version check makes sure the answers just evaluated are the ones being submitted.
-    const updated = await execute(
-      `UPDATE applications
-          SET status = 'REFERRED', rule_set_version = ?, category = NULL, submitted_at = UTC_TIMESTAMP(3), row_version = row_version + 1
-        WHERE id = ? AND rm_user_id = ? AND status = 'DRAFT' AND row_version = ?`,
-      [result.ruleSetVersion, id, user.id, rowVersion],
-      conn,
-    );
-    if (updated.affectedRows === 0) {
-      throw new ApplicationError(409, 'This application was changed in another window. Reload to see the latest version.');
-    }
-    await execute(
-      `INSERT INTO category_results (application_id, rule_set_version, form_version, category, blocked, fired_rules, missing, is_official, computed_by)
-       VALUES (?, ?, ?, NULL, TRUE, ?, ?, TRUE, ?)`,
-      [id, result.ruleSetVersion, result.formVersion, JSON.stringify(result.firedRules), JSON.stringify(result.missing), user.id],
-      conn,
-    );
-    await audit(
-      {
-        action: 'application.referred',
-        userId: user.id,
-        username: user.username,
-        entityType: 'application',
-        entityId: id,
-        after: { referenceNo: app.referenceNo, ruleSetVersion: result.ruleSetVersion, firedRules: result.firedRules },
-        ip,
-      },
-      conn,
-    );
-  });
 
   const saved = await getApplication(id, user);
   if (!saved) throw new ApplicationError(404, 'Application not found.');

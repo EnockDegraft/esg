@@ -18,6 +18,7 @@ interface Row {
 }
 
 const STATUS_LABEL = { DRAFT: 'Draft', SUBMITTED: 'Submitted', REFERRED: 'Referred to ESG Unit' };
+const BADGE = { A: 'border-rose-200 bg-rose-100 text-rose-900', B: 'border-amber-200 bg-amber-100 text-amber-900', C: 'border-green-200 bg-green-100 text-green-900' };
 
 export default async function ApplicationsPage() {
   const user = await requireUser();
@@ -45,36 +46,62 @@ export default async function ApplicationsPage() {
           No applications yet.
         </p>
       ) : (
-        <div className="mt-6 overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-2">Reference</th>
-                <th className="px-4 py-2">Customer</th>
-                {seesAll && <th className="px-4 py-2">RM</th>}
-                <th className="px-4 py-2">Status</th>
-                <th className="px-4 py-2">Category</th>
-                <th className="px-4 py-2">Last updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id} className="border-t border-slate-100">
-                  <td className="px-4 py-2 font-mono">
-                    <Link href={`/applications/${r.id}`} className="text-green-800 hover:underline">
-                      {r.reference_no}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-2">{r.customer_name ?? '—'}</td>
-                  {seesAll && <td className="px-4 py-2">{r.rm_name}</td>}
-                  <td className="px-4 py-2">{STATUS_LABEL[r.status]}</td>
-                  <td className="px-4 py-2">{r.category ?? '—'}</td>
-                  <td className="px-4 py-2">{new Date(r.updated_at).toLocaleString('en-GB')}</td>
+        <>
+          {/* Phones: one card per application. */}
+          <ul className="mt-6 space-y-3 sm:hidden">
+            {rows.map((r) => (
+              <li key={r.id}>
+                <Link href={`/applications/${r.id}`} className="block rounded-lg border border-slate-200 bg-white p-4 shadow-sm active:bg-slate-50">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{r.customer_name ?? 'Unnamed customer'}</p>
+                      <p className="font-mono text-xs text-slate-500">{r.reference_no}</p>
+                    </div>
+                    {r.category && <span className={`shrink-0 rounded border px-2 py-0.5 text-xs font-semibold ${BADGE[r.category]}`}>Category {r.category}</span>}
+                  </div>
+                  <p className="mt-2 text-sm text-slate-600">
+                    {STATUS_LABEL[r.status]}
+                    {seesAll ? ` · ${r.rm_name}` : ''}
+                  </p>
+                  <p className="text-xs text-slate-500">Updated {new Date(r.updated_at).toLocaleString('en-GB')}</p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-6 hidden overflow-x-auto rounded-lg border border-slate-200 bg-white sm:block">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-2">Reference</th>
+                  <th className="px-4 py-2">Customer</th>
+                  {seesAll && <th className="px-4 py-2">RM</th>}
+                  <th className="px-4 py-2">Status</th>
+                  <th className="px-4 py-2">Category</th>
+                  <th className="px-4 py-2">Last updated</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} className="border-t border-slate-100">
+                    <td className="px-4 py-2 font-mono">
+                      <Link href={`/applications/${r.id}`} className="text-green-800 hover:underline">
+                        {r.reference_no}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-2">{r.customer_name ?? '—'}</td>
+                    {seesAll && <td className="px-4 py-2">{r.rm_name}</td>}
+                    <td className="px-4 py-2">{STATUS_LABEL[r.status]}</td>
+                    <td className="px-4 py-2">
+                      {r.category ? <span className={`rounded border px-2 py-0.5 text-xs font-semibold ${BADGE[r.category]}`}>{r.category}</span> : '—'}
+                    </td>
+                    <td className="px-4 py-2">{new Date(r.updated_at).toLocaleString('en-GB')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </main>
   );

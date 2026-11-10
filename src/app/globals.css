@@ -1,1 +1,26 @@
 @import 'tailwindcss';
+
+/*
+ * Mobile. These rules are unlayered, so they take precedence over Tailwind utilities (which sit in a layer).
+ * 1. Phones: 16px text in form controls stops iOS Safari zooming the page when a field is tapped.
+ * 2. Ticks and radios a little larger everywhere, so they are easy to hit with a finger.
+ */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex-shrink: 0;
+  accent-color: #166534;
+}

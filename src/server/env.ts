@@ -37,6 +37,20 @@ const schema = z
     LOGIN_MAX_FAILURES_PER_IP: int(20),
     LOGIN_WINDOW_MINUTES: int(15),
     APP_URL: z.url().default('http://localhost:3000'),
+    /** Uploaded documents. Must be outside the web root and backed up with the database. */
+    STORAGE_DIR: z.string().min(1).default('storage'),
+    /** Outgoing mail. Without SMTP_HOST (development only) emails are written to STORAGE_DIR/mail-preview instead. */
+    SMTP_HOST: z.string().optional(),
+    SMTP_PORT: int(587),
+    SMTP_SECURE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASSWORD: z.string().optional(),
+    MAIL_FROM: z.string().default('ESRM <esrm-noreply@localhost>'),
+    /** ESG Unit mailbox(es) that receive every submission and referral, separated by ";". */
+    ESG_UNIT_EMAILS: groups,
   })
   .superRefine((env, ctx) => {
     if (env.AUTH_MODE === 'dev' && env.NODE_ENV === 'production') {
@@ -49,6 +63,13 @@ const schema = z
       if (env.NODE_ENV === 'production' && env.LDAP_URL && !env.LDAP_URL.startsWith('ldaps://')) {
         ctx.addIssue({ code: 'custom', path: ['LDAP_URL'], message: 'LDAP_URL must use ldaps:// in production' });
       }
+    }
+    if (env.NODE_ENV === 'production') {
+      if (!env.SMTP_HOST) ctx.addIssue({ code: 'custom', path: ['SMTP_HOST'], message: 'SMTP_HOST is required in production' });
+      if (env.ESG_UNIT_EMAILS.length === 0) {
+        ctx.addIssue({ code: 'custom', path: ['ESG_UNIT_EMAILS'], message: 'ESG_UNIT_EMAILS is required in production' });
+      }
+      if (env.MAIL_FROM.includes('@localhost')) ctx.addIssue({ code: 'custom', path: ['MAIL_FROM'], message: 'Set MAIL_FROM in production' });
     }
   });
 

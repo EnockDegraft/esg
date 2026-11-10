@@ -3,12 +3,14 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type AnswerValue, answersPatchSchema, commentsPatchSchema, previewResult } from '@/applications/answers';
+import { currentEngine } from '@/rules-engine';
 import {
   BORROWER_TYPE_OPTIONS,
   type DraftField,
   type DraftFields,
   FACILITY_TYPE_OPTIONS,
   FIELD_COLUMNS,
+  FIELD_LABELS as LABELS,
   MAX_SDGS,
   type Option,
   SDG_OPTIONS,
@@ -17,10 +19,18 @@ import {
   missingFields,
   totalExposure,
 } from '@/applications/fields';
+import type { AttachmentInfo } from '@/applications/attachments';
+import { ATTESTATION_TEXT } from '@/applications/summary';
+import { CategoryPanel, type OfficialView } from './CategoryPanel';
+import { DocumentUpload } from './DocumentUpload';
 import { ExclusionSection } from './ExclusionSection';
+import { QuestionSections } from './QuestionSections';
+import { RegulatorySection } from './RegulatorySection';
 import { PAGES, type PageNo, pageSections } from './pages';
 
 const AUTOSAVE_DELAY_MS = 800;
+const primaryButton = 'inline-flex min-h-11 items-center justify-center rounded bg-green-800 px-6 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50';
+const secondaryButton = 'inline-flex min-h-11 items-center justify-center rounded border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-100';
 
 type SaveState =
   | { kind: 'idle' }
@@ -43,10 +53,15 @@ export interface ApplicationFormProps {
   initial: DraftFields;
   initialAnswers: Record<string, AnswerValue>;
   initialComments: Record<string, string>;
+  initialAttachments: AttachmentInfo[];
   initialPage: PageNo;
   status: 'DRAFT' | 'SUBMITTED' | 'REFERRED';
   /** ISO date-time, set once submitted or referred. */
   submittedAt: string | null;
+  /** ISO date-time the RM attested, set on submit. */
+  rmAttestedAt: string | null;
+  /** The result recorded by the server on submit or referral. */
+  official: OfficialView | null;
 }
 
 interface Values {
@@ -77,6 +92,10 @@ export function ApplicationForm(props: ApplicationFormProps) {
   const [errors, setErrors] = useState<Record<Key, string>>({});
   const [save, setSave] = useState<SaveState>({ kind: 'idle' });
   const [page, setPage] = useState<PageNo>(props.initialPage);
+  const [attachments, setAttachments] = useState<AttachmentInfo[]>(props.initialAttachments);
+  const addAttachment = (a: AttachmentInfo) => setAttachments((prev) => [...prev, a]);
+  const removeAttachment = (attId: number) => setAttachments((prev) => prev.filter((a) => a.id !== attId));
+  const [attested, setAttested] = useState(props.rmAttestedAt !== null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
@@ -215,16 +234,22 @@ export function ApplicationForm(props: ApplicationFormProps) {
       const res = await fetch(`/api/applications/${id}/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rowVersion: rowVersion.current }),
+        body: JSON.stringify({ rowVersion: rowVersion.current, attest: attested }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(body.error ?? 'Could not submit. Try again.');
-      window.location.reload();
+      window.location.assign(`/applications/${id}?page=${result.blocked ? 2 : 6}`);
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : 'Could not submit. Try again.');
       setSubmitting(false);
     }
   };
+
+  // On phones the page tabs scroll sideways; keep the current one in view.
+  const pagesNav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    pagesNav.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [page]);
 
   const go = (no: PageNo) => {
     setPage(no);
@@ -246,8 +271,25 @@ export function ApplicationForm(props: ApplicationFormProps) {
   ) as Partial<Record<DraftField, string>>;
   const field = { fields, errors: fieldErrors, set, readOnly };
   const pageInfo = PAGES.find((p) => p.no === current)!;
+  // Submit lives on page 2 when the exclusion list blocks the form, otherwise on page 6.
+  const showSubmit = editable && (result.blocked ? current === 2 : current === 6);
+  const submitGaps = [
+    ...missing.map((f) => LABELS[f]),
+    ...(!result.blocked && result.missing.length > 0
+      ? [`${result.missing.length} unanswered ${result.missing.length === 1 ? 'question' : 'questions'} (listed at the top of the page)`]
+      : []),
+    ...(!result.blocked && !attested ? ['tick the attestation'] : []),
+  ];
   const nextPage = visiblePages.find((p) => p.no > current);
   const prevPage = visiblePages.filter((p) => p.no < current).at(-1);
+  const missingAnswers = new Set(result.missing);
+  // Required questions on this page still blank (sections 3 onwards; sections 1-2 use their own check).
+  const sectionOf = (key: string) => currentEngine.questions.get(key)?.section ?? '';
+  const pageMissing = current >= 3 ? result.missing.filter((key) => pageSections(current).includes(sectionOf(key))) : [];
+  const missingByPage = visiblePages
+    .filter((p) => p.no >= 2 && p.built)
+    .map((p) => ({ page: p.no, short: p.short, count: result.missing.filter((key) => p.sections.includes(sectionOf(key))).length }))
+    .filter((m) => m.count > 0);
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-6">
@@ -261,10 +303,20 @@ export function ApplicationForm(props: ApplicationFormProps) {
           <p className="font-mono text-sm text-slate-500">{referenceNo}</p>
           <h1 className="text-2xl font-bold">{fields.customerName ?? 'New application'}</h1>
         </div>
-        <SaveIndicator state={save} editable={editable} />
+        <div className="flex flex-wrap items-center gap-3">
+          <SaveIndicator state={save} editable={editable} />
+          <a
+            href={`/api/applications/${id}/pdf`}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex min-h-10 items-center rounded border border-slate-300 bg-white px-3 text-sm hover:bg-slate-100"
+          >
+            {props.status === 'DRAFT' ? 'Preview PDF' : 'Download PDF'}
+          </a>
+        </div>
       </div>
 
-      <nav aria-label="Form pages" className="mt-4 flex flex-wrap gap-2">
+      <nav ref={pagesNav} aria-label="Form pages" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
         {visiblePages.map((p) => {
           const active = p.no === current;
           return (
@@ -275,7 +327,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
               disabled={!p.built}
               aria-current={active ? 'step' : undefined}
               title={p.built ? undefined : `Arrives in build step ${p.buildStep}`}
-              className={`rounded-full border px-3 py-1 text-sm ${
+              className={`min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-sm ${
                 active
                   ? 'border-green-800 bg-green-800 text-white'
                   : p.built
@@ -303,6 +355,10 @@ export function ApplicationForm(props: ApplicationFormProps) {
             Reload
           </button>
         </div>
+      )}
+
+      {current >= 3 && !result.blocked && (
+        <CategoryPanel result={result} official={props.official} missingByPage={editable ? missingByPage : []} go={go} />
       )}
 
       <p className="mt-4 text-sm text-slate-600">
@@ -373,56 +429,183 @@ export function ApplicationForm(props: ApplicationFormProps) {
           readOnly={readOnly}
           onChange={(v) => setAnswer('exclusion_list', v)}
           onCommentChange={(v) => setComment('exclusion_list', v)}
+          upload={
+            <DocumentUpload
+              applicationId={id}
+              docType="EXCLUSION_SCREENING"
+              label="Exclusion list screening form"
+              attachments={attachments.filter((a) => a.docType === 'EXCLUSION_SCREENING')}
+              readOnly={readOnly}
+              onAdded={addAttachment}
+              onRemoved={removeAttachment}
+            />
+          }
         />
       )}
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+      {current === 3 && (
+        <RegulatorySection
+          applicationId={id}
+          answers={values.answers}
+          attachments={attachments}
+          errors={errors}
+          readOnly={readOnly}
+          setAnswer={setAnswer}
+          onAdded={addAttachment}
+          onRemoved={removeAttachment}
+        />
+      )}
+
+      {current === 4 && (
+        <>
+          <p className="mt-2 text-sm text-slate-600">
+            Categorization depends on the activity&apos;s E&amp;S risks and impacts. Facility amount and total exposure do not determine the category.
+            Complete the screening questions below.
+          </p>
+          <QuestionSections
+            sectionIds={pageSections(4)}
+            answers={values.answers}
+            comments={values.comments}
+            errors={errors}
+            missing={missingAnswers}
+            readOnly={readOnly}
+            setAnswer={setAnswer}
+            setComment={setComment}
+          />
+        </>
+      )}
+
+      {current === 5 && (
+        <QuestionSections
+          sectionIds={pageSections(5)}
+          answers={values.answers}
+          comments={values.comments}
+          errors={errors}
+          missing={missingAnswers}
+          readOnly={readOnly}
+          setAnswer={setAnswer}
+          setComment={setComment}
+        />
+      )}
+
+      {current === 6 && (
+        <>
+          <section className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="font-semibold">6. Recommendation by RM</h2>
+            <p className="mt-2 text-sm">
+              <span className="text-slate-600">Recommended initial categorization (automated): </span>
+              <strong>{(props.official?.category ?? result.category) ? `Category ${props.official?.category ?? result.category}` : 'Not yet determined'}</strong>
+            </p>
+            <p className="mt-2 text-sm text-slate-600">
+              If screening identifies material adverse impacts despite a Category C result, explain below and refer to the ESG Unit for review. A
+              category does not override the exclusion list.
+            </p>
+            <TextAreaField {...field} name="rmComments" label="Additional comments and observations by RM" row="81" />
+          </section>
+
+          {result.visibleSections.includes('s7_preliminary') ? (
+            <QuestionSections
+              sectionIds={['s7_preliminary']}
+              notes={{ s7_preliminary: 'Complete this section, then proceed to attestation.' }}
+              answers={values.answers}
+              comments={values.comments}
+              errors={errors}
+              missing={missingAnswers}
+              readOnly={readOnly}
+              setAnswer={setAnswer}
+              setComment={setComment}
+            />
+          ) : (
+            <section className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+              <h2 className="font-semibold">7. Preliminary information: complete for Category A / B only</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                {result.category === 'C' ? 'Not applicable to Category C. Proceed to attestation below.' : 'Complete categorization first.'}
+              </p>
+            </section>
+          )}
+
+          <section className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="font-semibold">8. Attestation and review</h2>
+            <label className={`mt-3 flex items-start gap-3 rounded border p-3 text-sm ${attested ? 'border-green-700 bg-green-50' : 'border-slate-300'}`}>
+              <input
+                type="checkbox"
+                className="mt-0.5 h-5 w-5 shrink-0"
+                checked={attested}
+                disabled={readOnly}
+                onChange={(e) => setAttested(e.target.checked)}
+              />
+              <span>
+                <strong>Attestation:</strong> {ATTESTATION_TEXT}
+              </span>
+            </label>
+            <dl className="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-slate-600">Name of RM</dt>
+                <dd className="font-medium">{fields.originatingRm ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-600">Business Unit / Branch</dt>
+                <dd className="font-medium">{fields.originatingBusinessUnit ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-600">Signature</dt>
+                <dd className="font-medium">{props.rmAttestedAt ? 'Signed electronically' : 'Signed electronically when you submit'}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-600">Date</dt>
+                <dd className="font-medium">{props.rmAttestedAt ? new Date(props.rmAttestedAt).toLocaleString('en-GB') : 'Set when you submit'}</dd>
+              </div>
+            </dl>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <TextField {...field} name="supervisorName" label="Reviewed by: Name of Supervisor" row="103" />
+              <TextField {...field} name="supervisorBusinessUnit" label="Business Unit / Branch" row="103" />
+            </div>
+          </section>
+        </>
+      )}
+
+      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           {prevPage && (
-            <button type="button" onClick={() => go(prevPage.no)} className="rounded border border-slate-300 px-4 py-2 text-sm hover:bg-slate-100">
+            <button type="button" onClick={() => go(prevPage.no)} className={`${secondaryButton} w-full sm:w-auto`}>
               ← Back
             </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          {current === 1 && missing.length > 0 && editable && (
-            <p className="text-sm text-slate-600">Still needed: {missing.map((f) => LABELS[f]).join(', ')}</p>
+        <div className="flex flex-col gap-2 sm:items-end">
+          {pageMissing.length > 0 && editable && (
+            <p className="text-sm text-slate-600 sm:text-right">
+              {pageMissing.length} {pageMissing.length === 1 ? 'question' : 'questions'} still to answer on this page
+            </p>
           )}
-          {result.blocked && current === 2 ? (
-            editable &&
-            (missing.length > 0 ? (
-              <div className="text-right text-sm text-slate-700">
-                <p>Still needed: {missing.map((f) => LABELS[f]).join(', ')}</p>
-                <button type="button" onClick={() => go(1)} className="mt-1 text-green-800 underline hover:text-green-700">
-                  Go to customer details
-                </button>
+          {current === 1 && missing.length > 0 && editable && (
+            <p className="text-sm text-slate-600 sm:text-right">Still needed: {missing.map((f) => LABELS[f]).join(', ')}</p>
+          )}
+          {showSubmit ? (
+            submitGaps.length > 0 ? (
+              <div className="text-sm text-slate-700 sm:text-right">
+                <p>Still needed before submitting: {submitGaps.join(', ')}.</p>
+                {missing.length > 0 && (
+                  <button type="button" onClick={() => go(1)} className="mt-1 min-h-10 text-green-800 underline hover:text-green-700">
+                    Go to customer details
+                  </button>
+                )}
               </div>
             ) : (
-              <div className="flex flex-col items-end gap-1">
-                <button
-                  type="button"
-                  onClick={() => void submit()}
-                  disabled={submitting || readOnly}
-                  className="rounded bg-green-800 px-6 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
-                >
+              <>
+                <button type="button" onClick={() => void submit()} disabled={submitting || readOnly} className={`${primaryButton} w-full sm:w-auto`}>
                   {submitting ? 'Submitting…' : 'Submit'}
                 </button>
                 {submitError && (
-                  <p role="alert" className="text-sm text-red-700">
+                  <p role="alert" className="text-sm text-red-700 sm:text-right">
                     {submitError}
                   </p>
                 )}
-              </div>
-            ))
+              </>
+            )
           ) : (
             nextPage && (
-              <button
-                type="button"
-                onClick={() => go(nextPage.no)}
-                disabled={!nextPage.built}
-                title={nextPage.built ? undefined : `Arrives in build step ${nextPage.buildStep}`}
-                className="rounded bg-green-800 px-6 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
-              >
+              <button type="button" onClick={() => go(nextPage.no)} className={`${primaryButton} w-full sm:w-auto`}>
                 Next: {nextPage.short}
               </button>
             )
@@ -433,29 +616,6 @@ export function ApplicationForm(props: ApplicationFormProps) {
   );
 }
 
-const LABELS: Record<DraftField, string> = {
-  dateOfRequest: 'Date of Request',
-  customerName: 'Customer Name',
-  loanReference: 'Loan / Credit Reference',
-  accountNumber: 'Account Number',
-  customerSinceYear: 'Customer Since',
-  natureOfBusiness: 'Nature of Business',
-  sector: 'Sector',
-  sectorOther: 'If Other, State',
-  businessLocation: 'Business Location',
-  projectLocation: 'Project Location',
-  hseOfficer: 'HSE Officer',
-  facilityType: 'Facility Type',
-  currentFacilityAmount: 'Current Facility Amount',
-  existingExposure: 'Existing Exposure',
-  tenor: 'Tenor',
-  purposeOfFacility: 'Purpose of Facility',
-  sdgs: 'SDGs Supported',
-  originatingRm: 'Originating RM',
-  originatingBusinessUnit: 'Originating Business Unit',
-  borrowerType: 'Existing / New Borrower',
-  projectDescription: 'Project description',
-};
 
 function SaveIndicator({ state, editable }: { state: SaveState; editable: boolean }) {
   if (!editable) return <p className="rounded bg-slate-100 px-3 py-1 text-sm text-slate-600">Read only</p>;
@@ -651,7 +811,7 @@ function SdgField({ fields, errors, set, readOnly }: Omit<FieldProps<'sdgs'>, 'n
         {SDG_OPTIONS.map((o) => {
           const checked = chosen.includes(o.code);
           return (
-            <label key={o.code} className={`flex items-center gap-2 text-sm ${!checked && full ? 'text-slate-400' : ''}`}>
+            <label key={o.code} className={`flex min-h-9 items-center gap-2 text-sm ${!checked && full ? 'text-slate-400' : ''}`}>
               <input type="checkbox" checked={checked} disabled={readOnly || (!checked && full)} onChange={() => toggle(o.code)} />
               {o.label}
             </label>

@@ -77,7 +77,7 @@ export function RulesPreview() {
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <select
-            className="rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="w-full min-w-0 max-w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm sm:w-auto"
             value=""
             onChange={(e) => loadScenario(e.target.value)}
             aria-label="Load a scenario"

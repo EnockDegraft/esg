@@ -18,10 +18,10 @@ export interface PageInfo {
 export const PAGES: readonly PageInfo[] = [
   { no: 1, short: 'Customer details', title: 'Sections 1–2: customer details and project description', sections: ['s1_details', 's2_description'], built: true, buildStep: 4 },
   { no: 2, short: 'Exclusion list', title: 'Section 3: exclusion list screening', sections: ['s3_exclusion'], built: true, buildStep: 5 },
-  { no: 3, short: 'Regulatory documents', title: 'Section 4: regulatory requirements and supporting documents', sections: ['s4_regulatory'], built: false, buildStep: 6 },
-  { no: 4, short: 'Screening questions', title: 'Sections 5.1–5.4: screening questions', sections: ['s5_1_permits', 's5_2_activity', 's5_3_scale', 's5_4_severity'], built: false, buildStep: 7 },
-  { no: 5, short: 'Reversibility', title: 'Sections 5.5–5.6: reversibility and manageability', sections: ['s5_5_reversibility', 's5_6_manageability'], built: false, buildStep: 8 },
-  { no: 6, short: 'Recommendation', title: 'Sections 6–8: recommendation, preliminary information, attestation', sections: ['s6_recommendation', 's7_preliminary', 's8_attestation'], built: false, buildStep: 9 },
+  { no: 3, short: 'Regulatory documents', title: 'Section 4: regulatory requirements and supporting documents', sections: ['s4_regulatory'], built: true, buildStep: 6 },
+  { no: 4, short: 'Screening questions', title: 'Sections 5.1–5.4: screening questions', sections: ['s5_1_permits', 's5_2_activity', 's5_3_scale', 's5_4_severity'], built: true, buildStep: 7 },
+  { no: 5, short: 'Reversibility', title: 'Sections 5.5–5.6: reversibility and manageability', sections: ['s5_5_reversibility', 's5_6_manageability'], built: true, buildStep: 8 },
+  { no: 6, short: 'Recommendation', title: 'Sections 6–8: recommendation, preliminary information, attestation', sections: ['s6_recommendation', 's7_preliminary', 's8_attestation'], built: true, buildStep: 9 },
 ];
 
 export const pageSections = (no: PageNo): readonly string[] => PAGES.find((p) => p.no === no)?.sections ?? [];

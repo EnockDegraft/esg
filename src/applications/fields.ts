@@ -75,7 +75,7 @@ const isoDate = z
   .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && v >= '1900-01-01' && v <= '2100-12-31', 'Enter a valid date')
   .nullable();
 
-/** Every field the page can save. Each is optional (autosave sends only what changed) and nullable (cleared). */
+/** Every field the page can save (sections 1, 2, 6 and 8). Each is optional (autosave sends only what changed) and nullable (cleared). */
 export const draftPatchSchema = z
   .object({
     dateOfRequest: isoDate,
@@ -103,6 +103,10 @@ export const draftPatchSchema = z
     originatingBusinessUnit: text(200),
     borrowerType: choice(BORROWER_TYPE_OPTIONS),
     projectDescription: text(10_000),
+    // Section 6 (rows 81-84) and section 8 (row 103).
+    rmComments: text(10_000),
+    supervisorName: text(200),
+    supervisorBusinessUnit: text(200),
   })
   .partial()
   .strict();
@@ -133,6 +137,37 @@ export const FIELD_COLUMNS: Record<DraftField, string> = {
   originatingBusinessUnit: 'originating_business_unit',
   borrowerType: 'borrower_type',
   projectDescription: 'project_description',
+  rmComments: 'rm_comments',
+  supervisorName: 'supervisor_name',
+  supervisorBusinessUnit: 'supervisor_business_unit',
+};
+
+/** Short labels for messages ("Still needed: …") and the PDF summary. */
+export const FIELD_LABELS: Record<DraftField, string> = {
+  dateOfRequest: 'Date of Request',
+  customerName: 'Customer Name',
+  loanReference: 'Loan / Credit Reference',
+  accountNumber: 'Account Number',
+  customerSinceYear: 'Customer Since',
+  natureOfBusiness: 'Nature of Business',
+  sector: 'Sector',
+  sectorOther: 'If Other, State',
+  businessLocation: 'Business Location',
+  projectLocation: 'Project Location',
+  hseOfficer: 'HSE Officer',
+  facilityType: 'Facility Type',
+  currentFacilityAmount: 'Current Facility Amount',
+  existingExposure: 'Existing Exposure',
+  tenor: 'Tenor',
+  purposeOfFacility: 'Purpose of Facility',
+  sdgs: 'SDGs Supported',
+  originatingRm: 'Originating RM',
+  originatingBusinessUnit: 'Originating Business Unit',
+  borrowerType: 'Existing / New Borrower',
+  projectDescription: 'Project description',
+  rmComments: 'Additional comments and observations',
+  supervisorName: 'Name of Supervisor',
+  supervisorBusinessUnit: 'Supervisor Business Unit / Branch',
 };
 
 /** Sections 1-2 as the page shows them. Values are null when blank. */

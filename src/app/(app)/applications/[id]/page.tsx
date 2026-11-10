@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getApplication } from '@/server/applications';
+import { listAttachments } from '@/server/attachments';
 import { requireUser } from '@/server/auth/current-user';
 import { ApplicationForm } from './ApplicationForm';
 import { parsePage } from './pages';
@@ -28,9 +29,12 @@ export default async function ApplicationPage({ params, searchParams }: Props) {
       initial={application.fields}
       initialAnswers={application.answers}
       initialComments={application.comments}
+      initialAttachments={await listAttachments(application.id)}
       initialPage={parsePage((await searchParams).page)}
       status={application.status}
       submittedAt={application.submittedAt ? application.submittedAt.toISOString() : null}
+      rmAttestedAt={application.rmAttestedAt ? application.rmAttestedAt.toISOString() : null}
+      official={application.official ? { ...application.official, computedAt: application.official.computedAt.toISOString() } : null}
     />
   );
 }
