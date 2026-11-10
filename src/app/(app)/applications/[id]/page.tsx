@@ -3,13 +3,17 @@ import { notFound } from 'next/navigation';
 import { getApplication } from '@/server/applications';
 import { requireUser } from '@/server/auth/current-user';
 import { ApplicationForm } from './ApplicationForm';
+import { parsePage } from './pages';
 
 export const metadata: Metadata = { title: 'Application · ESRM' };
 
-type Props = { params: Promise<{ id: string }> };
+type Props = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
-/** Page 1 of the form: sections 1-2. Editable by the owning RM while it is a draft; read only otherwise. */
-export default async function ApplicationPage({ params }: Props) {
+/** The RM Screening Form, one page at a time (?page=). Editable by the owning RM while it is a draft; read only otherwise. */
+export default async function ApplicationPage({ params, searchParams }: Props) {
   const user = await requireUser();
   const { id } = await params;
   const application = /^\d{1,18}$/.test(id) ? await getApplication(Number(id), user) : null;
@@ -22,6 +26,11 @@ export default async function ApplicationPage({ params }: Props) {
       rowVersion={application.rowVersion}
       editable={application.editable}
       initial={application.fields}
+      initialAnswers={application.answers}
+      initialComments={application.comments}
+      initialPage={parsePage((await searchParams).page)}
+      status={application.status}
+      submittedAt={application.submittedAt ? application.submittedAt.toISOString() : null}
     />
   );
 }

@@ -1,10 +1,12 @@
 import 'server-only';
-import { FIELD_COLUMNS, type DraftField, type DraftFields, type DraftPatch, formatReference } from '@/applications/fields';
-import { currentEngine } from '@/rules-engine';
+import type { PoolConnection } from 'mysql2/promise';
+import { type AnswersPatch, type AnswerValue, type CommentsPatch, engineInput } from '@/applications/answers';
+import { FIELD_COLUMNS, type DraftField, type DraftFields, type DraftPatch, formatReference, missingFields } from '@/applications/fields';
+import { currentEngine, evaluate } from '@/rules-engine';
 import { audit } from './audit';
 import type { SessionUser } from './auth/session';
 import { hasRole } from './auth/roles';
-import { execute, query, transaction } from './db';
+import { execute, pool, query, transaction } from './db';
 
 export type ApplicationStatus = 'DRAFT' | 'SUBMITTED' | 'REFERRED';
 
@@ -17,7 +19,12 @@ export interface ApplicationView {
   formVersion: number;
   rowVersion: number;
   updatedAt: Date;
+  submittedAt: Date | null;
   fields: DraftFields;
+  /** Sections 3-7, keyed by question key. Only answered questions appear. */
+  answers: Record<string, AnswerValue>;
+  /** Comment or evidence note next to a question, keyed by question key. */
+  comments: Record<string, string>;
   /** True when the viewer may change it: the owning RM, while it is a draft. */
   editable: boolean;
 }
@@ -25,8 +32,10 @@ export interface ApplicationView {
 /** A refusal the route handler turns into an HTTP status. */
 export class ApplicationError extends Error {
   constructor(
-    readonly status: 404 | 409,
+    readonly status: 400 | 404 | 409,
     message: string,
+    /** Required fields still blank, when that is the reason. */
+    readonly missing: string[] = [],
   ) {
     super(message);
   }
@@ -51,9 +60,30 @@ type Row = Record<DraftField, unknown> & {
   form_version: number;
   row_version: number;
   updated_at: Date;
+  submitted_at: Date | null;
 };
 
-function toView(row: Row, viewer: SessionUser): ApplicationView {
+interface AnswerRow {
+  question_key: string;
+  value_json: unknown;
+  comment: string | null;
+}
+
+async function loadAnswers(id: number, runner: PoolConnection | ReturnType<typeof pool> = pool()) {
+  const rows = await query<AnswerRow>('SELECT question_key, value_json, comment FROM answers WHERE application_id = ?', [id], runner);
+  const answers: Record<string, AnswerValue> = {};
+  const comments: Record<string, string> = {};
+  for (const r of rows) {
+    // Keys no longer in the form definition are kept in the database but not shown.
+    if (!currentEngine.questions.has(r.question_key)) continue;
+    const value = typeof r.value_json === 'string' && r.value_json.startsWith('[') ? JSON.parse(r.value_json) : r.value_json;
+    if (value !== null && value !== undefined) answers[r.question_key] = value as AnswerValue;
+    if (r.comment) comments[r.question_key] = r.comment;
+  }
+  return { answers, comments };
+}
+
+function toView(row: Row, viewer: SessionUser, extra: Pick<ApplicationView, 'answers' | 'comments'>): ApplicationView {
   const fields = Object.fromEntries(FIELDS.map((f) => [f, row[f] ?? null])) as DraftFields;
   if (typeof row.sdgs === 'string') fields.sdgs = JSON.parse(row.sdgs) as DraftFields['sdgs'];
   if (row.customerSinceYear !== null) fields.customerSinceYear = Number(row.customerSinceYear);
@@ -66,7 +96,9 @@ function toView(row: Row, viewer: SessionUser): ApplicationView {
     formVersion: row.form_version,
     rowVersion: row.row_version,
     updatedAt: row.updated_at,
+    submittedAt: row.submitted_at,
     fields,
+    ...extra,
     editable: row.status === 'DRAFT' && row.rm_user_id === viewer.id,
   };
 }
@@ -111,35 +143,143 @@ export async function createDraft(user: SessionUser, ip: string | null): Promise
 /** The application, or null when it does not exist or the viewer may not see it (both look the same). */
 export async function getApplication(id: number, viewer: SessionUser): Promise<ApplicationView | null> {
   const [row] = await query<Row>(
-    `SELECT a.id, a.reference_no, a.status, a.rm_user_id, u.display_name AS rm_name, a.form_version, a.row_version, a.updated_at, ${SELECT_FIELDS}
+    `SELECT a.id, a.reference_no, a.status, a.rm_user_id, u.display_name AS rm_name, a.form_version, a.row_version, a.updated_at, a.submitted_at, ${SELECT_FIELDS}
        FROM applications a JOIN users u ON u.id = a.rm_user_id
       WHERE a.id = ?`,
     [id],
   );
-  return row && canView(row, viewer) ? toView(row, viewer) : null;
+  return row && canView(row, viewer) ? toView(row, viewer, await loadAnswers(row.id)) : null;
+}
+
+export interface DraftChanges {
+  fields?: DraftPatch;
+  answers?: AnswersPatch;
+  comments?: CommentsPatch;
+}
+
+const defined = <T>(patch: Partial<Record<string, T>> | undefined) =>
+  Object.entries(patch ?? {}).filter((e): e is [string, T] => e[1] !== undefined);
+
+/**
+ * Autosave for the whole draft: section 1-2 fields, answers to sections 3-7 and their comments, in one
+ * transaction. Only the owning RM, only while DRAFT, and only when rowVersion matches the stored one
+ * (optimistic locking): a second tab or a stale page gets 409 instead of overwriting.
+ * Changing the exclusion-list answer is written to the audit log.
+ */
+export async function saveDraft(
+  id: number,
+  user: SessionUser,
+  rowVersion: number,
+  changes: DraftChanges,
+  ip: string | null = null,
+): Promise<ApplicationView> {
+  const fields = defined(changes.fields) as [DraftField, unknown][];
+  const answers = defined(changes.answers);
+  const comments = defined(changes.comments);
+
+  if (fields.length + answers.length + comments.length > 0) {
+    await transaction(async (conn) => {
+      const sets = fields.map(([f]) => `${FIELD_COLUMNS[f]} = ?, `).join('');
+      const values = fields.map(([f, v]) => (f === 'sdgs' && v !== null ? JSON.stringify(v) : (v as string | number | null)));
+      const result = await execute(
+        `UPDATE applications SET ${sets}row_version = row_version + 1
+          WHERE id = ? AND rm_user_id = ? AND status = 'DRAFT' AND row_version = ?`,
+        [...values, id, user.id, rowVersion],
+        conn,
+      );
+      if (result.affectedRows === 0) {
+        const current = await getApplication(id, user);
+        if (!current) throw new ApplicationError(404, 'Application not found.');
+        if (!current.editable) throw new ApplicationError(409, 'This application can no longer be changed.');
+        throw new ApplicationError(409, 'This application was changed in another window. Reload to see the latest version.');
+      }
+
+      const exclusionChanged = answers.some(([k]) => k === 'exclusion_list');
+      const before = exclusionChanged ? (await loadAnswers(id, conn)).answers.exclusion_list ?? null : null;
+
+      for (const [key, value] of answers) {
+        await execute(
+          `INSERT INTO answers (application_id, question_key, value_json) VALUES (?, ?, CAST(? AS JSON)) AS n
+           ON DUPLICATE KEY UPDATE value_json = n.value_json`,
+          [id, key, value === null ? null : JSON.stringify(value)],
+          conn,
+        );
+      }
+      for (const [key, comment] of comments) {
+        await execute(
+          `INSERT INTO answers (application_id, question_key, comment) VALUES (?, ?, ?) AS n
+           ON DUPLICATE KEY UPDATE comment = n.comment`,
+          [id, key, comment],
+          conn,
+        );
+      }
+
+      const after = answers.find(([k]) => k === 'exclusion_list')?.[1] ?? null;
+      if (exclusionChanged && before !== after) {
+        await audit(
+          { action: 'application.exclusion_list', userId: user.id, username: user.username, entityType: 'application', entityId: id, before, after, ip },
+          conn,
+        );
+      }
+    });
+  }
+
+  const saved = await getApplication(id, user);
+  if (!saved) throw new ApplicationError(404, 'Application not found.');
+  return saved;
 }
 
 /**
- * Autosave for sections 1-2. Only the owning RM, only while DRAFT, and only when rowVersion matches
- * the stored one (optimistic locking): a second tab or a stale page gets 409 instead of overwriting.
+ * Submits a draft. The server re-evaluates the saved answers and never uses a category from the browser;
+ * the result is stored with its rule set version and fired rules.
+ * Phase 1, step 5: only an exclusion-list referral (row 25 = Yes) can be submitted. It becomes REFERRED.
+ * Submitting a completed form (status SUBMITTED, category A/B/C) arrives in build step 10.
  */
-export async function saveDraft(id: number, user: SessionUser, rowVersion: number, patch: DraftPatch): Promise<ApplicationView> {
-  const entries = Object.entries(patch).filter(([, v]) => v !== undefined) as [DraftField, unknown][];
-  if (entries.length > 0) {
-    const sets = entries.map(([f]) => `${FIELD_COLUMNS[f]} = ?`).join(', ');
-    const values = entries.map(([f, v]) => (f === 'sdgs' && v !== null ? JSON.stringify(v) : (v as string | number | null)));
-    const result = await execute(
-      `UPDATE applications SET ${sets}, row_version = row_version + 1
+export async function submitApplication(id: number, user: SessionUser, rowVersion: number, ip: string | null): Promise<ApplicationView> {
+  const app = await getApplication(id, user);
+  if (!app) throw new ApplicationError(404, 'Application not found.');
+  if (!app.editable) throw new ApplicationError(409, 'This application has already been submitted.');
+  if (app.rowVersion !== rowVersion) {
+    throw new ApplicationError(409, 'This application was changed in another window. Reload to see the latest version.');
+  }
+
+  const result = evaluate(currentEngine, engineInput(app.fields, app.answers));
+  if (!result.blocked) throw new ApplicationError(409, 'Complete every page before submitting. Submitting a full form arrives in build step 10.');
+  const missing = missingFields(app.fields);
+  if (missing.length > 0) throw new ApplicationError(400, 'Some required fields are still blank.', missing);
+
+  await transaction(async (conn) => {
+    // The row_version check makes sure the answers just evaluated are the ones being submitted.
+    const updated = await execute(
+      `UPDATE applications
+          SET status = 'REFERRED', rule_set_version = ?, category = NULL, submitted_at = UTC_TIMESTAMP(3), row_version = row_version + 1
         WHERE id = ? AND rm_user_id = ? AND status = 'DRAFT' AND row_version = ?`,
-      [...values, id, user.id, rowVersion],
+      [result.ruleSetVersion, id, user.id, rowVersion],
+      conn,
     );
-    if (result.affectedRows === 0) {
-      const current = await getApplication(id, user);
-      if (!current) throw new ApplicationError(404, 'Application not found.');
-      if (!current.editable) throw new ApplicationError(409, 'This application can no longer be changed.');
+    if (updated.affectedRows === 0) {
       throw new ApplicationError(409, 'This application was changed in another window. Reload to see the latest version.');
     }
-  }
+    await execute(
+      `INSERT INTO category_results (application_id, rule_set_version, form_version, category, blocked, fired_rules, missing, is_official, computed_by)
+       VALUES (?, ?, ?, NULL, TRUE, ?, ?, TRUE, ?)`,
+      [id, result.ruleSetVersion, result.formVersion, JSON.stringify(result.firedRules), JSON.stringify(result.missing), user.id],
+      conn,
+    );
+    await audit(
+      {
+        action: 'application.referred',
+        userId: user.id,
+        username: user.username,
+        entityType: 'application',
+        entityId: id,
+        after: { referenceNo: app.referenceNo, ruleSetVersion: result.ruleSetVersion, firedRules: result.firedRules },
+        ip,
+      },
+      conn,
+    );
+  });
+
   const saved = await getApplication(id, user);
   if (!saved) throw new ApplicationError(404, 'Application not found.');
   return saved;

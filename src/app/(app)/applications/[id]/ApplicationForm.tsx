@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type AnswerValue, answersPatchSchema, commentsPatchSchema, previewResult } from '@/applications/answers';
 import {
   BORROWER_TYPE_OPTIONS,
   type DraftField,
   type DraftFields,
   FACILITY_TYPE_OPTIONS,
+  FIELD_COLUMNS,
   MAX_SDGS,
   type Option,
   SDG_OPTIONS,
@@ -15,6 +17,8 @@ import {
   missingFields,
   totalExposure,
 } from '@/applications/fields';
+import { ExclusionSection } from './ExclusionSection';
+import { PAGES, type PageNo, pageSections } from './pages';
 
 const AUTOSAVE_DELAY_MS = 800;
 
@@ -25,26 +29,64 @@ type SaveState =
   | { kind: 'error'; message: string }
   | { kind: 'conflict'; message: string };
 
+/**
+ * Dirty and error keys: "f:<field>" for sections 1-2, "a:<question>" for an answer,
+ * "c:<question>" for the comment next to it.
+ */
+type Key = string;
+
 export interface ApplicationFormProps {
   id: number;
   referenceNo: string;
   rowVersion: number;
   editable: boolean;
   initial: DraftFields;
+  initialAnswers: Record<string, AnswerValue>;
+  initialComments: Record<string, string>;
+  initialPage: PageNo;
+  status: 'DRAFT' | 'SUBMITTED' | 'REFERRED';
+  /** ISO date-time, set once submitted or referred. */
+  submittedAt: string | null;
 }
 
-export function ApplicationForm({ id, referenceNo, rowVersion: initialRowVersion, editable, initial }: ApplicationFormProps) {
-  const [fields, setFields] = useState<DraftFields>(initial);
-  const [errors, setErrors] = useState<Partial<Record<DraftField, string>>>({});
+interface Values {
+  fields: DraftFields;
+  answers: Record<string, AnswerValue>;
+  comments: Record<string, string | null>;
+}
+
+/** The value behind a key, and the schema that checks it before it is sent. */
+function read(values: Values, key: Key): { group: 'fields' | 'answers' | 'comments'; name: string; value: unknown; ok: boolean; error?: string } {
+  const name = key.slice(2);
+  const group = key.startsWith('f:') ? 'fields' : key.startsWith('a:') ? 'answers' : 'comments';
+  const value = group === 'fields' ? values.fields[name as DraftField] : group === 'answers' ? (values.answers[name] ?? null) : (values.comments[name] ?? null);
+  const schema = group === 'fields' ? draftPatchSchema : group === 'answers' ? answersPatchSchema : commentsPatchSchema;
+  const parsed = schema.safeParse({ [name]: value });
+  return { group, name, value, ok: parsed.success, error: parsed.success ? undefined : (parsed.error.issues[0]?.message ?? 'Not valid') };
+}
+
+/** Server error keys ("customerName", "exclusion_list", "comment:exclusion_list") to page keys. */
+function toKey(serverKey: string): Key {
+  if (serverKey.startsWith('comment:')) return `c:${serverKey.slice(8)}`;
+  return Object.hasOwn(FIELD_COLUMNS, serverKey) ? `f:${serverKey}` : `a:${serverKey}`;
+}
+
+export function ApplicationForm(props: ApplicationFormProps) {
+  const { id, referenceNo, editable } = props;
+  const [values, setValues] = useState<Values>({ fields: props.initial, answers: props.initialAnswers, comments: props.initialComments });
+  const [errors, setErrors] = useState<Record<Key, string>>({});
   const [save, setSave] = useState<SaveState>({ kind: 'idle' });
+  const [page, setPage] = useState<PageNo>(props.initialPage);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   // Refs so the debounced save always sends the latest values without re-creating timers.
-  const rowVersion = useRef(initialRowVersion);
-  const dirty = useRef(new Set<DraftField>());
-  const latest = useRef(fields);
+  const rowVersion = useRef(props.rowVersion);
+  const dirty = useRef(new Set<Key>());
+  const latest = useRef(values);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
-  latest.current = fields;
+  latest.current = values;
 
   const flushRef = useRef<() => Promise<void>>(async () => {});
 
@@ -57,21 +99,23 @@ export function ApplicationForm({ id, referenceNo, rowVersion: initialRowVersion
       return;
     }
 
-    // Check locally first; invalid fields stay dirty and are not sent until corrected.
-    const patch: Partial<Record<DraftField, unknown>> = {};
-    const localErrors: Partial<Record<DraftField, string>> = {};
-    for (const f of dirty.current) {
-      const one = draftPatchSchema.safeParse({ [f]: latest.current[f] });
-      if (one.success) patch[f] = latest.current[f];
-      else localErrors[f] = one.error.issues[0]?.message ?? 'Not valid';
+    // Check locally first; invalid values stay dirty and are not sent until corrected.
+    const body: Record<'fields' | 'answers' | 'comments', Record<string, unknown>> = { fields: {}, answers: {}, comments: {} };
+    const sent = new Map<Key, unknown>();
+    const localErrors: Record<Key, string> = {};
+    for (const key of dirty.current) {
+      const r = read(latest.current, key);
+      if (r.ok) {
+        body[r.group][r.name] = r.value;
+        sent.set(key, r.value);
+      } else localErrors[key] = r.error!;
     }
     setErrors((prev) => {
       const next = { ...prev };
-      for (const f of dirty.current) delete next[f];
+      for (const key of dirty.current) delete next[key];
       return { ...next, ...localErrors };
     });
-    const sending = Object.keys(patch) as DraftField[];
-    if (sending.length === 0) return;
+    if (sent.size === 0) return;
 
     inFlight.current = true;
     setSave({ kind: 'saving' });
@@ -79,25 +123,28 @@ export function ApplicationForm({ id, referenceNo, rowVersion: initialRowVersion
       const res = await fetch(`/api/applications/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rowVersion: rowVersion.current, fields: patch }),
+        body: JSON.stringify({ rowVersion: rowVersion.current, ...body }),
       });
-      const body = (await res.json().catch(() => ({}))) as {
+      const resBody = (await res.json().catch(() => ({}))) as {
         application?: { rowVersion: number };
         error?: string;
-        fieldErrors?: Partial<Record<DraftField, string>>;
+        fieldErrors?: Record<string, string>;
       };
-      if (res.ok && body.application) {
-        rowVersion.current = body.application.rowVersion;
-        // A field edited again while this request was in flight stays dirty.
-        for (const f of sending) if (latest.current[f] === patch[f]) dirty.current.delete(f);
+      if (res.ok && resBody.application) {
+        rowVersion.current = resBody.application.rowVersion;
+        // A value edited again while this request was in flight stays dirty.
+        for (const [key, value] of sent) if (read(latest.current, key).value === value) dirty.current.delete(key);
         setSave({ kind: 'saved', at: new Date() });
       } else if (res.status === 409) {
-        setSave({ kind: 'conflict', message: body.error ?? 'This application was changed elsewhere.' });
+        setSave({ kind: 'conflict', message: resBody.error ?? 'This application was changed elsewhere.' });
       } else if (res.status === 401) {
         setSave({ kind: 'error', message: 'Your session has ended. Sign in again; unsaved changes on this page will be lost.' });
       } else {
-        if (body.fieldErrors) setErrors((prev) => ({ ...prev, ...body.fieldErrors }));
-        setSave({ kind: 'error', message: body.error ?? 'Could not save. Your changes are kept on this page; we will retry.' });
+        if (resBody.fieldErrors) {
+          const mapped = Object.fromEntries(Object.entries(resBody.fieldErrors).map(([k, m]) => [toKey(k), m]));
+          setErrors((prev) => ({ ...prev, ...mapped }));
+        }
+        setSave({ kind: 'error', message: resBody.error ?? 'Could not save. Your changes are kept on this page; we will retry.' });
       }
     } catch {
       setSave({ kind: 'error', message: 'No connection. Your changes are kept on this page; we will retry.' });
@@ -112,10 +159,26 @@ export function ApplicationForm({ id, referenceNo, rowVersion: initialRowVersion
     timer.current = setTimeout(() => void flush(), AUTOSAVE_DELAY_MS);
   }, [flush]);
 
+  const readOnly = !editable || save.kind === 'conflict';
+
   const set = <K extends DraftField>(key: K, value: DraftFields[K]) => {
-    if (!editable || save.kind === 'conflict') return;
-    setFields((prev) => ({ ...prev, [key]: value }));
-    dirty.current.add(key);
+    if (readOnly) return;
+    setValues((prev) => ({ ...prev, fields: { ...prev.fields, [key]: value } }));
+    dirty.current.add(`f:${key}`);
+    schedule();
+  };
+
+  const setAnswer = (key: string, value: AnswerValue) => {
+    if (readOnly) return;
+    setValues((prev) => ({ ...prev, answers: { ...prev.answers, [key]: value } }));
+    dirty.current.add(`a:${key}`);
+    schedule();
+  };
+
+  const setComment = (key: string, value: string) => {
+    if (readOnly) return;
+    setValues((prev) => ({ ...prev, comments: { ...prev.comments, [key]: value } }));
+    dirty.current.add(`c:${key}`);
     schedule();
   };
 
@@ -134,13 +197,57 @@ export function ApplicationForm({ id, referenceNo, rowVersion: initialRowVersion
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
 
+  const { fields } = values;
+  const result = useMemo(() => previewResult(values.fields, values.answers), [values.fields, values.answers]);
+  const visiblePages = PAGES.filter((p) => pageSections(p.no).some((s) => result.visibleSections.includes(s)));
+  // A page that is now hidden (e.g. after answering Yes on the exclusion list) falls back to the nearest one before it.
+  const current = visiblePages.filter((p) => p.no <= page && p.built).at(-1)?.no ?? 1;
+
+  /** Saves anything pending, then submits. The server decides the outcome from the saved answers. */
+  const submit = async () => {
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      if (timer.current) clearTimeout(timer.current);
+      for (let i = 0; i < 20 && inFlight.current; i++) await new Promise((r) => setTimeout(r, 150));
+      await flush();
+      if (dirty.current.size > 0) throw new Error('Some changes could not be saved. Fix the highlighted fields, then submit again.');
+      const res = await fetch(`/api/applications/${id}/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rowVersion: rowVersion.current }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(body.error ?? 'Could not submit. Try again.');
+      window.location.reload();
+    } catch (e) {
+      setSubmitError(e instanceof Error ? e.message : 'Could not submit. Try again.');
+      setSubmitting(false);
+    }
+  };
+
+  const go = (no: PageNo) => {
+    setPage(no);
+    const url = new URL(window.location.href);
+    url.searchParams.set('page', String(no));
+    window.history.replaceState(null, '', url);
+    window.scrollTo({ top: 0 });
+  };
+
   const missing = missingFields(fields);
   const total = totalExposure(
     draftPatchSchema.safeParse({ currentFacilityAmount: fields.currentFacilityAmount }).data?.currentFacilityAmount ?? null,
     draftPatchSchema.safeParse({ existingExposure: fields.existingExposure }).data?.existingExposure ?? null,
   );
-  const readOnly = !editable || save.kind === 'conflict';
-  const field = { fields, errors, set, readOnly };
+  const fieldErrors = Object.fromEntries(
+    Object.entries(errors)
+      .filter(([k]) => k.startsWith('f:'))
+      .map(([k, m]) => [k.slice(2), m]),
+  ) as Partial<Record<DraftField, string>>;
+  const field = { fields, errors: fieldErrors, set, readOnly };
+  const pageInfo = PAGES.find((p) => p.no === current)!;
+  const nextPage = visiblePages.find((p) => p.no > current);
+  const prevPage = visiblePages.filter((p) => p.no < current).at(-1);
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-6">
@@ -153,10 +260,41 @@ export function ApplicationForm({ id, referenceNo, rowVersion: initialRowVersion
         <div>
           <p className="font-mono text-sm text-slate-500">{referenceNo}</p>
           <h1 className="text-2xl font-bold">{fields.customerName ?? 'New application'}</h1>
-          <p className="text-sm text-slate-600">Page 1 of 6 · Sections 1–2</p>
         </div>
         <SaveIndicator state={save} editable={editable} />
       </div>
+
+      <nav aria-label="Form pages" className="mt-4 flex flex-wrap gap-2">
+        {visiblePages.map((p) => {
+          const active = p.no === current;
+          return (
+            <button
+              key={p.no}
+              type="button"
+              onClick={() => go(p.no)}
+              disabled={!p.built}
+              aria-current={active ? 'step' : undefined}
+              title={p.built ? undefined : `Arrives in build step ${p.buildStep}`}
+              className={`rounded-full border px-3 py-1 text-sm ${
+                active
+                  ? 'border-green-800 bg-green-800 text-white'
+                  : p.built
+                    ? 'border-slate-300 bg-white hover:bg-slate-100'
+                    : 'border-dashed border-slate-300 text-slate-400'
+              }`}
+            >
+              {p.no}. {p.short}
+            </button>
+          );
+        })}
+      </nav>
+
+      {props.status !== 'DRAFT' && (
+        <p className="mt-4 rounded border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+          {props.status === 'REFERRED' ? 'Referred to the ESG Unit' : 'Submitted'}
+          {props.submittedAt ? ` on ${new Date(props.submittedAt).toLocaleString('en-GB')}` : ''}.
+        </p>
+      )}
 
       {save.kind === 'conflict' && (
         <div role="alert" className="mt-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
@@ -167,71 +305,129 @@ export function ApplicationForm({ id, referenceNo, rowVersion: initialRowVersion
         </div>
       )}
 
-      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold">1. Application / customer details</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Obtain the information from the customer. Provide details or evidence where requested.
-        </p>
-        <div className="mt-4 grid gap-x-6 gap-y-4 md:grid-cols-2">
-          <div className="space-y-4">
-            <DateField {...field} name="dateOfRequest" label="Date of Request" row="6" />
-            <TextField {...field} name="customerName" label="Customer Name" row="7" required={missing.includes('customerName')} />
-            <YearField {...field} name="customerSinceYear" label="Customer Since (Year)" row="8" />
-            <TextField {...field} name="accountNumber" label="Account Number" row="9" />
-            <TextField {...field} name="loanReference" label="Loan / Credit Reference" />
-            <TextField {...field} name="natureOfBusiness" label="Nature of Business" row="10" />
-            <SelectField {...field} name="sector" label="Sector" row="11" options={SECTOR_OPTIONS} required={missing.includes('sector')} />
-            {fields.sector === 'OTHER' && (
-              <TextField {...field} name="sectorOther" label="If Other, State" row="12" required={missing.includes('sectorOther')} />
-            )}
-            <TextField {...field} name="businessLocation" label="Business Location & GPS Coordinates" row="13" />
-            <TextField {...field} name="projectLocation" label="Project Location / GPS Coordinates if different" row="14" />
-            <TextField {...field} name="hseOfficer" label="Health, Safety and Environment (HSE) Officer of Business, if applicable, and Contact" row="15" />
-          </div>
-          <div className="space-y-4">
-            <SelectField {...field} name="facilityType" label="Facility Type" row="6" options={FACILITY_TYPE_OPTIONS} />
-            <AmountField {...field} name="currentFacilityAmount" label="Current Facility Amount (GHS)" row="7" />
-            <AmountField {...field} name="existingExposure" label="Existing Exposure (GHS)" row="8" />
-            <div>
-              <Label label="Total Exposure (GHS)" row="9" />
-              <p className="mt-1 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm tabular-nums">
-                {total ? Number(total).toLocaleString('en-GB', { minimumFractionDigits: 2 }) : '—'}
-              </p>
+      <p className="mt-4 text-sm text-slate-600">
+        Page {current} of {PAGES.length} · {pageInfo.title}
+      </p>
+
+      {current === 1 && (
+        <>
+          <section className="mt-2 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="font-semibold">1. Application / customer details</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Obtain the information from the customer. Provide details or evidence where requested.
+            </p>
+            <div className="mt-4 grid gap-x-6 gap-y-4 md:grid-cols-2">
+              <div className="space-y-4">
+                <DateField {...field} name="dateOfRequest" label="Date of Request" row="6" />
+                <TextField {...field} name="customerName" label="Customer Name" row="7" required={missing.includes('customerName')} />
+                <YearField {...field} name="customerSinceYear" label="Customer Since (Year)" row="8" />
+                <TextField {...field} name="accountNumber" label="Account Number" row="9" />
+                <TextField {...field} name="loanReference" label="Loan / Credit Reference" />
+                <TextField {...field} name="natureOfBusiness" label="Nature of Business" row="10" />
+                <SelectField {...field} name="sector" label="Sector" row="11" options={SECTOR_OPTIONS} required={missing.includes('sector')} />
+                {fields.sector === 'OTHER' && (
+                  <TextField {...field} name="sectorOther" label="If Other, State" row="12" required={missing.includes('sectorOther')} />
+                )}
+                <TextField {...field} name="businessLocation" label="Business Location & GPS Coordinates" row="13" />
+                <TextField {...field} name="projectLocation" label="Project Location / GPS Coordinates if different" row="14" />
+                <TextField {...field} name="hseOfficer" label="Health, Safety and Environment (HSE) Officer of Business, if applicable, and Contact" row="15" />
+              </div>
+              <div className="space-y-4">
+                <SelectField {...field} name="facilityType" label="Facility Type" row="6" options={FACILITY_TYPE_OPTIONS} />
+                <AmountField {...field} name="currentFacilityAmount" label="Current Facility Amount (GHS)" row="7" />
+                <AmountField {...field} name="existingExposure" label="Existing Exposure (GHS)" row="8" />
+                <div>
+                  <Label label="Total Exposure (GHS)" row="9" />
+                  <p className="mt-1 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm tabular-nums">
+                    {total ? Number(total).toLocaleString('en-GB', { minimumFractionDigits: 2 }) : '—'}
+                  </p>
+                </div>
+                <TextField {...field} name="tenor" label="Tenor" row="10" />
+                <TextField {...field} name="purposeOfFacility" label="Purpose of Facility" row="11" />
+                <SdgField {...field} />
+                <TextField {...field} name="originatingRm" label="Originating RM" row="13" readOnly />
+                <TextField {...field} name="originatingBusinessUnit" label="Originating Business Unit" row="14" />
+                <SelectField {...field} name="borrowerType" label="Existing / New Borrower" row="15" options={BORROWER_TYPE_OPTIONS} />
+              </div>
             </div>
-            <TextField {...field} name="tenor" label="Tenor" row="10" />
-            <TextField {...field} name="purposeOfFacility" label="Purpose of Facility" row="11" />
-            <SdgField {...field} />
-            <TextField {...field} name="originatingRm" label="Originating RM" row="13" />
-            <TextField {...field} name="originatingBusinessUnit" label="Originating Business Unit" row="14" />
-            <SelectField {...field} name="borrowerType" label="Existing / New Borrower" row="15" options={BORROWER_TYPE_OPTIONS} />
-          </div>
-        </div>
-      </section>
+          </section>
 
-      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold">2. Brief project / transaction description</h2>
-        <TextAreaField
-          {...field}
-          name="projectDescription"
-          label="Provide sufficient information on the specific business activity being financed, including the nature and scale of operations, project activities, transactional cycle from sourcing raw materials to production to cashflows."
-          row="17"
+          <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="font-semibold">2. Brief project / transaction description</h2>
+            <TextAreaField
+              {...field}
+              name="projectDescription"
+              label="Provide sufficient information on the specific business activity being financed, including the nature and scale of operations, project activities, transactional cycle from sourcing raw materials to production to cashflows."
+              row="17"
+            />
+          </section>
+        </>
+      )}
+
+      {current === 2 && (
+        <ExclusionSection
+          value={values.answers.exclusion_list ?? null}
+          comment={values.comments.exclusion_list ?? ''}
+          error={errors['a:exclusion_list']}
+          commentError={errors['c:exclusion_list']}
+          readOnly={readOnly}
+          onChange={(v) => setAnswer('exclusion_list', v)}
+          onCommentChange={(v) => setComment('exclusion_list', v)}
         />
-      </section>
+      )}
 
-      <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-        {missing.length > 0 && editable && (
-          <p className="text-sm text-slate-600">
-            Still needed: {missing.map((f) => LABELS[f]).join(', ')}
-          </p>
-        )}
-        <button
-          type="button"
-          disabled
-          title="Section 3 arrives in build step 5"
-          className="rounded bg-green-800 px-6 py-2 text-sm font-medium text-white opacity-50"
-        >
-          Next: Exclusion list
-        </button>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          {prevPage && (
+            <button type="button" onClick={() => go(prevPage.no)} className="rounded border border-slate-300 px-4 py-2 text-sm hover:bg-slate-100">
+              ← Back
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {current === 1 && missing.length > 0 && editable && (
+            <p className="text-sm text-slate-600">Still needed: {missing.map((f) => LABELS[f]).join(', ')}</p>
+          )}
+          {result.blocked && current === 2 ? (
+            editable &&
+            (missing.length > 0 ? (
+              <div className="text-right text-sm text-slate-700">
+                <p>Still needed: {missing.map((f) => LABELS[f]).join(', ')}</p>
+                <button type="button" onClick={() => go(1)} className="mt-1 text-green-800 underline hover:text-green-700">
+                  Go to customer details
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-end gap-1">
+                <button
+                  type="button"
+                  onClick={() => void submit()}
+                  disabled={submitting || readOnly}
+                  className="rounded bg-green-800 px-6 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                >
+                  {submitting ? 'Submitting…' : 'Submit'}
+                </button>
+                {submitError && (
+                  <p role="alert" className="text-sm text-red-700">
+                    {submitError}
+                  </p>
+                )}
+              </div>
+            ))
+          ) : (
+            nextPage && (
+              <button
+                type="button"
+                onClick={() => go(nextPage.no)}
+                disabled={!nextPage.built}
+                title={nextPage.built ? undefined : `Arrives in build step ${nextPage.buildStep}`}
+                className="rounded bg-green-800 px-6 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+              >
+                Next: {nextPage.short}
+              </button>
+            )
+          )}
+        </div>
       </div>
     </main>
   );
