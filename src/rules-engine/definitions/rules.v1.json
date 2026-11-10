@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "formVersion": 1,
+  "effectiveFrom": "2026-11-09",
+  "notes": "Draft written to Kingsley's email (docs/01). Pending ESG Unit confirmation; see the open questions in docs/02.",
+  "block": [
+    {
+      "id": "EXCLUSION",
+      "when": { "q": "exclusion_list", "eq": "Yes" },
+      "message": "Refer to ESG Unit immediately"
+    }
+  ],
+  "triggersB": [
+    { "id": "SECTOR", "description": "Row 11: any sector except Commerce and Finance or Services", "when": { "q": "sector", "notIn": ["COMMERCE_FINANCE", "SERVICES"] } },
+    { "id": "HSE_OFFICER", "description": "Row 15: HSE officer named", "when": { "q": "hse_officer", "filled": true } },
+    { "id": "PERMITS", "description": "Rows 29-38: any of the seven E&S permits ticked", "when": { "q": "regulatory_documents", "anyOf": ["EPA", "GSA", "FDA", "ESIA", "ESMP", "NPA", "FACTORY_SAFETY"] } },
+    { "id": "REG_CHECKS", "description": "Rows 43-46: any 5.1 question answered Yes", "when": { "anyQ": ["q5_1_epa_permit", "q5_1_critical_sector", "q5_1_regulated_sector", "q5_1_history_of_issues"], "eq": "Yes" } },
+    { "id": "ACTIVITY", "description": "Row 49: any option other than A or B", "when": { "q": "q5_2_activity_type", "notIn": ["A", "B"] } },
+    { "id": "POLLUTION", "description": "Row 51: Yes", "when": { "q": "q5_2_pollution", "eq": "Yes" } },
+    { "id": "SENSITIVE_AREA", "description": "Row 57: Yes", "when": { "q": "q5_3_sensitive_area", "eq": "Yes" } },
+    { "id": "SEVERITY", "description": "Rows 63, 64 and 65 all Yes", "when": { "allQ": ["q5_4_loss_of_life", "q5_4_major_pollution", "q5_4_reputational"], "eq": "Yes" } }
+  ],
+  "categoryA": {
+    "id": "CATEGORY_A",
+    "description": "Evaluated only when a B trigger fired: row 70 or 71 Yes, and row 75 No",
+    "when": {
+      "all": [
+        { "anyQ": ["q5_5_irreversible", "q5_5_persists"], "eq": "Yes" },
+        { "q": "q5_6_standard_mitigation", "eq": "No" }
+      ]
+    }
+  },
+  "show": {
+    "s5_5_reversibility": { "anyB": true },
+    "s5_6_manageability": { "anyB": true },
+    "s7_preliminary": { "anyB": true }
+  }
+}

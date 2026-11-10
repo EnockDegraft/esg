@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "notes": "Covers the questions the rules engine reads or shows/hides (sections 3 to 5.6 and 7, plus sector and HSE officer from section 1). Other section 1, 2, 6 and 8 fields are added with their pages. Row numbers refer to sheet 'RM Screening Form'. Row 49 option F wording is a placeholder until the ESG Unit confirms it.",
+  "sections": [
+    { "id": "s1_details", "title": "1. Application / customer details", "hiddenWhenBlocked": false },
+    { "id": "s2_description", "title": "2. Brief project / transaction description", "hiddenWhenBlocked": false },
+    { "id": "s3_exclusion", "title": "3. Exclusion list screening", "hiddenWhenBlocked": false },
+    { "id": "s4_regulatory", "title": "4. Regulatory requirements and supporting documents", "hiddenWhenBlocked": true },
+    { "id": "s5_1_permits", "title": "5.1 Permit and regulations check", "hiddenWhenBlocked": true },
+    { "id": "s5_2_activity", "title": "5.2 Nature / intensity of business activity", "hiddenWhenBlocked": true },
+    { "id": "s5_3_scale", "title": "5.3 Scale and spread of E&S impacts", "hiddenWhenBlocked": true },
+    { "id": "s5_4_severity", "title": "5.4 Severity of potential E&S risks and impacts", "hiddenWhenBlocked": true },
+    { "id": "s5_5_reversibility", "title": "5.5 Reversibility of E&S risks and impacts", "hiddenWhenBlocked": true },
+    { "id": "s5_6_manageability", "title": "5.6 Manageability and mitigation of E&S risks and impacts", "hiddenWhenBlocked": true },
+    { "id": "s6_recommendation", "title": "6. Recommendation by RM", "hiddenWhenBlocked": true },
+    { "id": "s7_preliminary", "title": "7. Preliminary environmental & social information", "hiddenWhenBlocked": true },
+    { "id": "s8_attestation", "title": "8. Attestation and review", "hiddenWhenBlocked": true }
+  ],
+  "questions": [
+    {
+      "key": "sector", "row": "11", "section": "s1_details", "type": "select", "required": true,
+      "label": "Sector",
+      "options": [
+        { "code": "AGRI_FORESTRY", "label": "Agriculture and Forestry" },
+        { "code": "CONSTRUCTION_REAL_ESTATE", "label": "Construction and Real Estate" },
+        { "code": "OIL_GAS_MINING", "label": "Oil & Gas and Mining, Quarrying" },
+        { "code": "MANUFACTURING", "label": "Manufacturing" },
+        { "code": "POWER_ENERGY", "label": "Power and Energy (Electricity, Gas and Water)" },
+        { "code": "TRANSPORT_STORAGE_COMMS", "label": "Transport, Storage and Communication" },
+        { "code": "WASTE_MANAGEMENT", "label": "Waste management" },
+        { "code": "COMMERCE_FINANCE", "label": "Commerce and Finance" },
+        { "code": "SERVICES", "label": "Services" },
+        { "code": "OTHER", "label": "Other" }
+      ]
+    },
+    { "key": "sector_other", "row": "12", "section": "s1_details", "type": "text", "required": false, "label": "If Other, State" },
+    {
+      "key": "hse_officer", "row": "15", "section": "s1_details", "type": "text", "required": false,
+      "label": "Health, Safety and Environment (HSE) Officer of Business, if applicable, and Contact"
+    },
+    {
+      "key": "exclusion_list", "row": "25", "section": "s3_exclusion", "type": "yesno", "required": true,
+      "label": "Is the Business Activity on ADB's E&S Exclusion List? (Provide copy of Exclusion list screening form)"
+    },
+    {
+      "key": "regulatory_documents", "row": "29-38", "section": "s4_regulatory", "type": "multiselect", "required": false,
+      "label": "Select each applicable item and attach available copies",
+      "options": [
+        { "code": "EPA", "label": "EPA Permit and applicable Schedule" },
+        { "code": "ESIA", "label": "ESIA report" },
+        { "code": "ESMP", "label": "Environmental and Social Management Plan" },
+        { "code": "FDA", "label": "FDA Certificate" },
+        { "code": "NPA", "label": "NPA Licence" },
+        { "code": "GSA", "label": "GSA Certificate" },
+        { "code": "WATER_USE", "label": "Water Use / Abstraction Permit" },
+        { "code": "TAX_CLEARANCE", "label": "Tax Clearance" },
+        { "code": "SSNIT_CLEARANCE", "label": "SSNIT Clearance" },
+        { "code": "BUSINESS_REGISTRATION", "label": "Business Registration / Incorporation" },
+        { "code": "FIRE_CERTIFICATE", "label": "Fire Certificate / Permit" },
+        { "code": "OPERATING_PERMIT", "label": "Business Operating Permit" },
+        { "code": "BUILDING_PERMIT", "label": "Building Permit" },
+        { "code": "FACTORY_SAFETY", "label": "Factory / Workplace Safety Permit" },
+        { "code": "ROADS_CONTRACTOR", "label": "Roads Contractor Classification" },
+        { "code": "CIVIL_WORKS_CONTRACTOR", "label": "Civil Works Contractor Classification" },
+        { "code": "OTHER_1", "label": "Other 1" },
+        { "code": "OTHER_2", "label": "Other 2" },
+        { "code": "OTHER_3", "label": "Other 3" },
+        { "code": "OTHER_4", "label": "Other 4" }
+      ]
+    },
+    { "key": "q5_1_epa_permit", "row": "43", "section": "s5_1_permits", "type": "yesno", "required": true, "label": "Does the business require an EPA permit?" },
+    { "key": "q5_1_critical_sector", "row": "44", "section": "s5_1_permits", "type": "yesno", "required": true, "label": "Is the business within any of the BOG's five (5) critical sectors? (Agriculture and Forestry, Construction and Real Estate, Oil and Gas, Mining, Manufacturing, Power and Energy)" },
+    { "key": "q5_1_regulated_sector", "row": "45", "section": "s5_1_permits", "type": "yesno", "required": true, "label": "Beyond basic business registration, does the business operate in a sector which requires regulatory permits and licences due to inherent E&S risks and impacts?" },
+    { "key": "q5_1_history_of_issues", "row": "46", "section": "s5_1_permits", "type": "yesno", "required": true, "label": "Has the sector the business operates in historically experienced major and known environmental and social issues of concern?" },
+    {
+      "key": "q5_2_activity_type", "row": "49", "section": "s5_2_activity", "type": "select", "required": true,
+      "label": "Which option best describes the physical activities involved in the business/project being financed?",
+      "options": [
+        { "code": "A", "label": "A – Office-based and professional services" },
+        { "code": "B", "label": "B – Trading, retail and commerce" },
+        { "code": "C", "label": "C – Farming, livestock rearing, mining or extraction" },
+        { "code": "D", "label": "D – Manufacturing, processing or production using machinery and equipment" },
+        { "code": "E", "label": "E – Construction, haulage and heavy equipment operations" },
+        { "code": "F", "label": "F – Oil and gas exploration, production, refining, storage or distribution" }
+      ]
+    },
+    { "key": "q5_2_dam", "row": "50", "section": "s5_2_activity", "type": "yesno", "required": true, "label": "Does the business use or depend on a dam, reservoir or other major structure whose failure could cause serious harm?" },
+    { "key": "q5_2_pollution", "row": "51", "section": "s5_2_activity", "type": "yesno", "required": true, "label": "Does the business generate significant smoke, odour, dust, noise, effluent, solid waste, emissions or other pollution as a normal part of operations?" },
+    { "key": "q5_2_hazardous_materials", "row": "52", "section": "s5_2_activity", "type": "yesno", "required": true, "label": "Does the business use or store significant quantities of fuel, chemicals, drugs, pesticides, agrochemicals or other hazardous materials?" },
+    {
+      "key": "q5_3_spread", "row": "55", "section": "s5_3_scale", "type": "select", "required": true,
+      "label": "Geographic spread of operations",
+      "options": [
+        { "code": "SINGLE_SITE", "label": "Single Site" },
+        { "code": "MULTI_SITE_SAME_DISTRICT", "label": "Multiple Sites (Same District)" },
+        { "code": "MULTI_DISTRICTS", "label": "Multiple Districts" },
+        { "code": "MULTI_REGIONS", "label": "Multiple Regions" },
+        { "code": "MULTI_COUNTRIES", "label": "Multiple Countries" }
+      ]
+    },
+    { "key": "q5_3_land_area", "row": "56", "section": "s5_3_scale", "type": "yesno", "required": true, "label": "Will the project cover a land area exceeding 5 acres or, for roads or other linear infrastructure, extend beyond 10 km?" },
+    { "key": "q5_3_sensitive_area", "row": "57", "section": "s5_3_scale", "type": "yesno", "required": true, "label": "Is the business located in or near a forest, wetland, protected area, river, lake or other environmentally sensitive area?" },
+    { "key": "q5_3_communities", "row": "58", "section": "s5_3_scale", "type": "yesno", "required": true, "label": "Could the business activities affect people or communities outside the immediate business/project site especially low income households, persons with disabilities, women, young people or people who depend on land for their livelihood?" },
+    { "key": "q5_3_cultural_sites", "row": "59", "section": "s5_3_scale", "type": "yesno", "required": true, "label": "Could the business affect a cemetery, shrine, sacred site, historic building or other important cultural or religious place?" },
+    { "key": "q5_3_land_loss", "row": "60", "section": "s5_3_scale", "type": "yesno", "required": true, "label": "Will the project require additional land or cause anyone to lose land, assets, access or livelihoods?" },
+    { "key": "q5_4_loss_of_life", "row": "63", "section": "s5_4_severity", "type": "yesno", "required": true, "label": "If not well managed, could the business activity result in loss of life, serious injury, or long-term health impacts to workers or the public?" },
+    { "key": "q5_4_major_pollution", "row": "64", "section": "s5_4_severity", "type": "yesno", "required": true, "label": "Could the activity result in major pollution of land, water, or air?" },
+    { "key": "q5_4_reputational", "row": "65", "section": "s5_4_severity", "type": "yesno", "required": true, "label": "Would any E&S risks and impacts attract regulatory, media, or reputational attention to the Bank?" },
+    { "key": "q5_4_climate_hazards", "row": "66", "section": "s5_4_severity", "type": "yesno", "required": true, "label": "Is the business/project exposed to climate hazards such as flooding, drought, extreme heat or erosion, or has it experienced operational disruptions from these hazards in the past?" },
+    { "key": "q5_4_climate_transition", "row": "67", "section": "s5_4_severity", "type": "yesno", "required": true, "label": "Could climate-related changes in regulations, laws, technology or customer demand negatively affect the business?" },
+    { "key": "q5_5_irreversible", "row": "70", "section": "s5_5_reversibility", "type": "yesno", "required": true, "label": "Could any expected E&S risks and impacts be permanent or very difficult to reverse?" },
+    { "key": "q5_5_persists", "row": "71", "section": "s5_5_reversibility", "type": "yesno", "required": true, "label": "Could impacts persist after the business activity has ceased?" },
+    { "key": "q5_6_standard_controls", "row": "74", "section": "s5_6_manageability", "type": "yesno", "required": true, "label": "Are known Environmental & Social risks and impacts from the business well understood and commonly managed using standard controls in the sector?" },
+    { "key": "q5_6_standard_mitigation", "row": "75", "section": "s5_6_manageability", "type": "yesno", "required": true, "label": "Would common and standard mitigation measures be sufficient to manage any expected Environmental & Social risks and impacts?" },
+    { "key": "s7_esg_official", "row": "88", "section": "s7_preliminary", "type": "yesno", "required": true, "label": "Does the business entity have a senior official responsible for Environmental, Social, Health and Safety matters? (State Name and contact)" },
+    { "key": "s7_es_policies", "row": "89", "section": "s7_preliminary", "type": "yesno", "required": true, "label": "Does the Business have documented policies on environmental and social responsibility? (list relevant policies)" },
+    { "key": "s7_tax_ssnit", "row": "90", "section": "s7_preliminary", "type": "yesno", "required": true, "label": "Does the business file its annual tax returns and pay SSNIT for its employees? (If Yes provide SSNIT and Tax Clearance Certificate)" },
+    { "key": "s7_electricity_spend", "row": "91", "section": "s7_preliminary", "type": "number", "required": true, "label": "What is the average monthly electricity expenditure (GH¢) of the business?" },
+    { "key": "s7_anti_corruption", "row": "92", "section": "s7_preliminary", "type": "yesno", "required": true, "label": "Does the business have an anti-corruption and bribery policy?" },
+    { "key": "s7_staff_count", "row": "93", "section": "s7_preliminary", "type": "number", "required": true, "label": "Number of staff" },
+    { "key": "s7_labour_laws", "row": "94", "section": "s7_preliminary", "type": "yesno", "required": true, "label": "Does the business comply with Ghana's labour laws, including the prohibition of child and forced labour?" },
+    { "key": "s7_hr_policy", "row": "95", "section": "s7_preliminary", "type": "yesno", "required": true, "label": "Does the business have an HR policy?" },
+    { "key": "s7_grievance", "row": "96", "section": "s7_preliminary", "type": "yesno", "required": true, "label": "Does the Business have a grievance mechanism for employees or community members?" },
+    { "key": "s7_fines", "row": "97", "section": "s7_preliminary", "type": "yesno", "required": true, "label": "Has the customer been subject to any fine by a regulatory body relating to environmental and social issues within the last 3 years?" },
+    { "key": "s7_disputes", "row": "98", "section": "s7_preliminary", "type": "yesno", "required": true, "label": "Has the customer been subject to any lawsuit, community dispute or complaints, civil society negative campaign, negative media story, strikes or protests relating to E&S issues?" }
+  ]
+}

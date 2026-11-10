@@ -1,0 +1,15 @@
+node_modules
+docs
+reference
+CLAUDE.md
+
+# Next.js and build output
+.next
+out
+next-env.d.ts
+*.tsbuildinfo
+
+# Local secrets and uploaded files
+.env*.local
+.env
+storage

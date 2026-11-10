@@ -1,0 +1,125 @@
+{
+  "about": "Realistic requests for the ESG Unit to sign off. Each scenario lists only the answers that differ from the baseline: exclusion list No, sector Commerce and Finance, no HSE officer, no documents ticked, every Yes/No screening question No, row 49 = A, row 55 = Single Site.",
+  "ruleSetVersion": 1,
+  "scenarios": [
+    {
+      "id": "G01",
+      "title": "Office-supplies retailer",
+      "story": "Shop selling stationery and printer supplies. No permits beyond registration.",
+      "changes": { "q5_2_activity_type": "B", "regulatory_documents": ["BUSINESS_REGISTRATION", "TAX_CLEARANCE"] },
+      "expected": { "blocked": false, "category": "C", "firedRules": [] }
+    },
+    {
+      "id": "G02",
+      "title": "IT consultancy that names an HSE officer",
+      "story": "Office-based IT firm. The RM fills in the facilities manager as HSE officer. Under the email this alone makes it B. Please confirm.",
+      "changes": {
+        "sector": "SERVICES",
+        "hse_officer": "K. Asante, Facilities and HSE lead",
+        "q5_5_irreversible": "No", "q5_5_persists": "No",
+        "q5_6_standard_controls": "Yes", "q5_6_standard_mitigation": "Yes"
+      },
+      "expected": { "blocked": false, "category": "B", "firedRules": ["HSE_OFFICER"] }
+    },
+    {
+      "id": "G03",
+      "title": "Fuel station",
+      "story": "Retail fuel station with an NPA licence and an EPA permit. Stores fuel on site; impacts reversible and well managed.",
+      "changes": {
+        "regulatory_documents": ["EPA", "NPA", "FIRE_CERTIFICATE"],
+        "q5_1_epa_permit": "Yes", "q5_1_regulated_sector": "Yes",
+        "q5_2_activity_type": "B", "q5_2_hazardous_materials": "Yes",
+        "q5_5_irreversible": "No", "q5_5_persists": "No",
+        "q5_6_standard_controls": "Yes", "q5_6_standard_mitigation": "Yes"
+      },
+      "expected": { "blocked": false, "category": "B", "firedRules": ["PERMITS", "REG_CHECKS"] }
+    },
+    {
+      "id": "G04",
+      "title": "Poultry farm",
+      "story": "Commercial layer farm with odour and waste. EPA permit held; standard controls are enough.",
+      "changes": {
+        "sector": "AGRI_FORESTRY",
+        "regulatory_documents": ["EPA"],
+        "q5_1_epa_permit": "Yes", "q5_1_critical_sector": "Yes",
+        "q5_2_activity_type": "C", "q5_2_pollution": "Yes",
+        "q5_4_climate_hazards": "Yes",
+        "q5_5_irreversible": "No", "q5_5_persists": "No",
+        "q5_6_standard_controls": "Yes", "q5_6_standard_mitigation": "Yes"
+      },
+      "expected": { "blocked": false, "category": "B", "firedRules": ["SECTOR", "PERMITS", "REG_CHECKS", "ACTIVITY", "POLLUTION"] }
+    },
+    {
+      "id": "G05",
+      "title": "Quarry beside a river",
+      "story": "Stone quarry next to a river, near a community. Impacts would be permanent and standard mitigation would not be enough.",
+      "changes": {
+        "sector": "OIL_GAS_MINING",
+        "regulatory_documents": ["EPA", "ESIA"],
+        "q5_1_epa_permit": "Yes", "q5_1_critical_sector": "Yes", "q5_1_regulated_sector": "Yes", "q5_1_history_of_issues": "Yes",
+        "q5_2_activity_type": "C", "q5_2_pollution": "Yes", "q5_2_hazardous_materials": "Yes",
+        "q5_3_land_area": "Yes", "q5_3_sensitive_area": "Yes", "q5_3_communities": "Yes",
+        "q5_4_loss_of_life": "Yes", "q5_4_major_pollution": "Yes", "q5_4_reputational": "Yes",
+        "q5_5_irreversible": "Yes", "q5_5_persists": "Yes",
+        "q5_6_standard_controls": "No", "q5_6_standard_mitigation": "No"
+      },
+      "expected": {
+        "blocked": false, "category": "A",
+        "firedRules": ["SECTOR", "PERMITS", "REG_CHECKS", "ACTIVITY", "POLLUTION", "SENSITIVE_AREA", "SEVERITY", "CATEGORY_A"]
+      }
+    },
+    {
+      "id": "G06",
+      "title": "Logging in primary forest",
+      "story": "Activity is on the exclusion list. The form stops and the RM refers it to the ESG Unit.",
+      "changes": { "exclusion_list": "Yes", "sector": "AGRI_FORESTRY" },
+      "expected": { "blocked": true, "category": null, "firedRules": ["EXCLUSION"] }
+    },
+    {
+      "id": "G07",
+      "title": "Bakery with a factory safety permit",
+      "story": "Small commercial bakery. Holds a Factory / Workplace Safety permit, which the Excel ignores. Under the email it is B.",
+      "changes": {
+        "regulatory_documents": ["FACTORY_SAFETY", "FIRE_CERTIFICATE"],
+        "q5_2_activity_type": "B",
+        "q5_5_irreversible": "No", "q5_5_persists": "No",
+        "q5_6_standard_controls": "Yes", "q5_6_standard_mitigation": "Yes"
+      },
+      "expected": { "blocked": false, "category": "B", "firedRules": ["PERMITS"] }
+    },
+    {
+      "id": "G08",
+      "title": "Haulage company",
+      "story": "Trucking firm operating across regions. The Excel gives C because Transport is not a critical sector; the email gives B.",
+      "changes": {
+        "sector": "TRANSPORT_STORAGE_COMMS",
+        "q5_2_activity_type": "E", "q5_2_hazardous_materials": "Yes",
+        "q5_3_spread": "MULTI_REGIONS",
+        "q5_5_irreversible": "No", "q5_5_persists": "No",
+        "q5_6_standard_controls": "Yes", "q5_6_standard_mitigation": "Yes"
+      },
+      "expected": { "blocked": false, "category": "B", "firedRules": ["SECTOR", "ACTIVITY"] }
+    },
+    {
+      "id": "G09",
+      "title": "Garment factory with reversible impacts",
+      "story": "Impacts are reversible (rows 70 and 71 No) but standard mitigation is not enough (row 75 No). The Excel gives A; the email gives B.",
+      "changes": {
+        "sector": "MANUFACTURING",
+        "regulatory_documents": ["EPA"],
+        "q5_1_epa_permit": "Yes",
+        "q5_2_activity_type": "D",
+        "q5_5_irreversible": "No", "q5_5_persists": "No",
+        "q5_6_standard_controls": "Yes", "q5_6_standard_mitigation": "No"
+      },
+      "expected": { "blocked": false, "category": "B", "firedRules": ["SECTOR", "PERMITS", "REG_CHECKS", "ACTIVITY"] }
+    },
+    {
+      "id": "G10",
+      "title": "Restaurant chain",
+      "story": "Fire risk to staff and some reputational exposure, but no risk of major pollution. Severity needs all three of rows 63-65, so it stays C.",
+      "changes": { "sector": "SERVICES", "q5_2_activity_type": "B", "q5_4_loss_of_life": "Yes", "q5_4_reputational": "Yes" },
+      "expected": { "blocked": false, "category": "C", "firedRules": [] }
+    }
+  ]
+}
