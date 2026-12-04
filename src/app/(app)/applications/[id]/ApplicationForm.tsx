@@ -316,7 +316,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
         </div>
       </div>
 
-      <nav ref={pagesNav} aria-label="Form pages" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+      <nav ref={pagesNav} aria-label="Form pages" className="-mx-2 mt-4 flex gap-2 overflow-x-auto px-2 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
         {visiblePages.map((p) => {
           const active = p.no === current;
           return (

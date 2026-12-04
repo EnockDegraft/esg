@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 
 const SESSION_COOKIE = 'esrm_session';
 const PUBLIC_PATHS = ['/login', '/api/auth/login', '/api/health'];
-const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'POST']);
 
 /**
  * Runs before every request. Two cheap checks; the real session check happens on the server
@@ -10,6 +10,7 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  * 1. Requests that change data must come from this site (Origin check against CSRF).
  * 2. No session cookie: pages go to sign-in, API calls get 401.
  */
+
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
 

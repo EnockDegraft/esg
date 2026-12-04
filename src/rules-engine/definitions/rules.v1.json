@@ -2,7 +2,7 @@
   "version": 1,
   "formVersion": 1,
   "effectiveFrom": "2026-11-09",
-  "notes": "Draft written to Kingsley's email (docs/01). Pending ESG Unit confirmation; see the open questions in docs/02.",
+  "notes": "Pending ESG Unit confirmation; see the open questions in docs/02.",
   "block": [
     {
       "id": "EXCLUSION",

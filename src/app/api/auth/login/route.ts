@@ -27,6 +27,9 @@ export async function POST(req: Request) {
     return fail(429, `Too many failed attempts. Try again in ${env().LOGIN_WINDOW_MINUTES} minutes.`);
   }
 
+  // const outcome = await authenticateWithAD(username, password);
+
+
   let outcome: AuthOutcome;
   if (env().AUTH_MODE === 'dev') {
     const user = authenticateDev(username);
@@ -49,7 +52,7 @@ export async function POST(req: Request) {
   if (!active) {
     await recordAttempt(username, ip, false, 'inactive');
     await audit({ action: 'auth.login_failed', userId: id, username, ip, after: { reason: 'inactive' } });
-    return fail(403, 'Your ESRM account has been disabled. Contact the ESG Unit.');
+    return fail(403, 'Your ESRM account has been disabled. Contact the admin for account support.');
   }
 
   const session = await createSession(id, ip, userAgent(req.headers));
@@ -60,3 +63,29 @@ export async function POST(req: Request) {
   res.cookies.set(SESSION_COOKIE, session.token, sessionCookieOptions(session.expiresAt));
   return res;
 }
+
+// export async function POST(req: Request) {
+//   const body = (await req.json().catch(() => null));
+//   const username = body?.username;
+//   const password = body?.password;
+//   if (typeof username !== 'string' || typeof password !== 'string') {
+//     return fail(400, 'Missing or invalid username or password.');
+//   }
+
+//   const creds = checkCredentials(body?.username, body?.password);
+//   if (!creds.ok) return fail(401, BAD_CREDENTIALS);
+
+//   const ip = clientIp(req.headers);
+
+//   if (await isLockedOut(username, ip)) {
+//     await recordAttempt(username, ip, false, 'locked');
+//     await audit({ action: 'auth.login_locked', username, ip });
+//     return fail(429, `Too many failed attempts. Try again in ${env().LOGIN_WINDOW_MINUTES} minutes.`);
+//   }
+
+//   await recordAttempt(username, ip, true);
+
+//   const res = await authenticateWithAD(username, password);
+
+//   if (!res.ok) {};
+// }

@@ -22,7 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-x-6 gap-y-2 px-4 py-2">
+        <div className="flex items-center gap-x-6 gap-y-2 px-6 py-2 sm:px-4">
           <Link href="/applications" className="shrink-0 py-2 font-bold text-green-800">
             ADB · ESRM
           </Link>

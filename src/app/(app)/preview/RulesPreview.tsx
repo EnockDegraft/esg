@@ -65,7 +65,7 @@ export function RulesPreview() {
   const sections = engine.form.sections.filter((s) => engine.form.questions.some((q) => q.section === s.id));
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <div className="px-2 py-6 sm:px-4">
       <header className="mb-6">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
           Temporary test page · nothing is saved
