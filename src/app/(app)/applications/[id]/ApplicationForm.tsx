@@ -15,11 +15,12 @@ import {
   type Option,
   SDG_OPTIONS,
   SECTOR_OPTIONS,
+  TENOR_OPTIONS,
   draftPatchSchema,
   missingFields,
   totalExposure,
 } from '@/applications/fields';
-import type { AttachmentInfo } from '@/applications/attachments';
+import { missingRegulatoryAttachments, type AttachmentInfo } from '@/applications/attachments';
 import { ATTESTATION_TEXT } from '@/applications/summary';
 import { CategoryPanel, type OfficialView } from './CategoryPanel';
 import { DocumentUpload } from './DocumentUpload';
@@ -98,6 +99,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
   const [attested, setAttested] = useState(props.rmAttestedAt !== null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
 
   // Refs so the debounced save always sends the latest values without re-creating timers.
   const rowVersion = useRef(props.rowVersion);
@@ -178,7 +181,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
     timer.current = setTimeout(() => void flush(), AUTOSAVE_DELAY_MS);
   }, [flush]);
 
-  const readOnly = !editable || save.kind === 'conflict';
+  const readOnly = !editable || save.kind === 'conflict' || cancelling;
 
   const set = <K extends DraftField>(key: K, value: DraftFields[K]) => {
     if (readOnly) return;
@@ -245,6 +248,28 @@ export function ApplicationForm(props: ApplicationFormProps) {
     }
   };
 
+  const cancelDraft = async () => {
+    if (!editable || cancelling || !window.confirm(`Permanently cancel ${referenceNo} and delete its answers and uploaded files? Its reference number will be available for reuse.`)) {
+      return;
+    }
+    setCancelling(true);
+    setCancelError('');
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    try {
+      const res = await fetch(`/api/applications/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? 'Could not cancel this draft.');
+      }
+      dirty.current.clear();
+      window.location.assign('/applications');
+    } catch (e) {
+      setCancelError(e instanceof Error ? e.message : 'Could not cancel this draft.');
+      setCancelling(false);
+    }
+  };
+
   // On phones the page tabs scroll sideways; keep the current one in view.
   const pagesNav = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -260,6 +285,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
   };
 
   const missing = missingFields(fields);
+  const selectedDocuments = Array.isArray(values.answers.regulatory_documents) ? values.answers.regulatory_documents : [];
+  const missingDocuments = missingRegulatoryAttachments(selectedDocuments, attachments);
   const total = totalExposure(
     draftPatchSchema.safeParse({ currentFacilityAmount: fields.currentFacilityAmount }).data?.currentFacilityAmount ?? null,
     draftPatchSchema.safeParse({ existingExposure: fields.existingExposure }).data?.existingExposure ?? null,
@@ -278,7 +305,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
     ...(!result.blocked && result.missing.length > 0
       ? [`${result.missing.length} unanswered ${result.missing.length === 1 ? 'question' : 'questions'} (listed at the top of the page)`]
       : []),
-    ...(!result.blocked && !attested ? ['tick the attestation'] : []),
+    ...(!result.blocked ? missingDocuments.map((doc) => `${doc.label} attachment`) : []),
+    ...(!attested ? ['confirm the information is true and that the form cannot be edited after submission'] : []),
   ];
   const nextPage = visiblePages.find((p) => p.no > current);
   const prevPage = visiblePages.filter((p) => p.no < current).at(-1);
@@ -305,6 +333,16 @@ export function ApplicationForm(props: ApplicationFormProps) {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <SaveIndicator state={save} editable={editable} />
+          {editable && (
+            <button
+              type="button"
+              onClick={() => void cancelDraft()}
+              disabled={cancelling || submitting}
+              className="inline-flex min-h-10 items-center rounded border border-red-300 bg-white px-3 text-sm text-red-800 hover:bg-red-50 disabled:opacity-50"
+            >
+              {cancelling ? 'Cancelling…' : 'Cancel draft'}
+            </button>
+          )}
           <a
             href={`/api/applications/${id}/pdf`}
             target="_blank"
@@ -356,6 +394,11 @@ export function ApplicationForm(props: ApplicationFormProps) {
           </button>
         </div>
       )}
+      {cancelError && (
+        <p role="alert" className="mt-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+          {cancelError}
+        </p>
+      )}
 
       {current >= 3 && !result.blocked && (
         <CategoryPanel result={result} official={props.official} missingByPage={editable ? missingByPage : []} go={go} />
@@ -377,9 +420,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
                 <DateField {...field} name="dateOfRequest" label="Date of Request" row="6" />
                 <TextField {...field} name="customerName" label="Customer Name" row="7" required={missing.includes('customerName')} />
                 <YearField {...field} name="customerSinceYear" label="Customer Since (Year)" row="8" />
-                <TextField {...field} name="accountNumber" label="Account Number" row="9" />
-                <TextField {...field} name="loanReference" label="Loan / Credit Reference" />
-                <TextField {...field} name="natureOfBusiness" label="Nature of Business" row="10" />
+                <TextField {...field} name="accountNumber" label="Account Number" row="9" />                <TextField {...field} name="natureOfBusiness" label="Nature of Business" row="10" />
                 <SelectField {...field} name="sector" label="Sector" row="11" options={SECTOR_OPTIONS} required={missing.includes('sector')} />
                 {fields.sector === 'OTHER' && (
                   <TextField {...field} name="sectorOther" label="If Other, State" row="12" required={missing.includes('sectorOther')} />
@@ -398,7 +439,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
                     {total ? Number(total).toLocaleString('en-GB', { minimumFractionDigits: 2 }) : '—'}
                   </p>
                 </div>
-                <TextField {...field} name="tenor" label="Tenor" row="10" />
+                <SelectField {...field} name="tenor" label="Tenor" row="10" options={TENOR_OPTIONS} />
                 <TextField {...field} name="purposeOfFacility" label="Purpose of Facility" row="11" />
                 <SdgField {...field} />
                 <TextField {...field} name="originatingRm" label="Originating RM" row="13" readOnly />
@@ -409,38 +450,58 @@ export function ApplicationForm(props: ApplicationFormProps) {
           </section>
 
           <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="font-semibold">2. Brief project / transaction description</h2>
+            <h2 className="font-semibold">2. Brief project / transaction description (*)</h2>
             <TextAreaField
               {...field}
               name="projectDescription"
               label="Provide sufficient information on the specific business activity being financed, including the nature and scale of operations, project activities, transactional cycle from sourcing raw materials to production to cashflows."
               row="17"
+              required={missing.includes('projectDescription')}
             />
           </section>
         </>
       )}
 
       {current === 2 && (
-        <ExclusionSection
-          value={values.answers.exclusion_list ?? null}
-          comment={values.comments.exclusion_list ?? ''}
-          error={errors['a:exclusion_list']}
-          commentError={errors['c:exclusion_list']}
-          readOnly={readOnly}
-          onChange={(v) => setAnswer('exclusion_list', v)}
-          onCommentChange={(v) => setComment('exclusion_list', v)}
-          upload={
-            <DocumentUpload
-              applicationId={id}
-              docType="EXCLUSION_SCREENING"
-              label="Exclusion list screening form"
-              attachments={attachments.filter((a) => a.docType === 'EXCLUSION_SCREENING')}
-              readOnly={readOnly}
-              onAdded={addAttachment}
-              onRemoved={removeAttachment}
-            />
-          }
-        />
+        <>
+          <ExclusionSection
+            value={values.answers.exclusion_list ?? null}
+            comment={values.comments.exclusion_list ?? ''}
+            error={errors['a:exclusion_list']}
+            commentError={errors['c:exclusion_list']}
+            readOnly={readOnly}
+            onChange={(v) => setAnswer('exclusion_list', v)}
+            onCommentChange={(v) => setComment('exclusion_list', v)}
+            upload={
+              <DocumentUpload
+                applicationId={id}
+                docType="EXCLUSION_SCREENING"
+                label="Exclusion list screening form"
+                attachments={attachments.filter((a) => a.docType === 'EXCLUSION_SCREENING')}
+                readOnly={readOnly}
+                onAdded={addAttachment}
+                onRemoved={removeAttachment}
+              />
+            }
+          />
+          {result.blocked && (
+            <section className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+              <h2 className="font-semibold">Confirmation before referral</h2>
+              <label className={`mt-3 flex items-start gap-3 rounded border p-3 text-sm ${attested ? 'border-green-700 bg-green-50' : 'border-slate-300'}`}>
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-5 w-5 shrink-0"
+                  checked={attested}
+                  disabled={readOnly}
+                  onChange={(e) => setAttested(e.target.checked)}
+                />
+                <span>
+                  <strong>Confirmation:</strong> {ATTESTATION_TEXT}
+                </span>
+              </label>
+            </section>
+          )}
+        </>
       )}
 
       {current === 3 && (
@@ -588,6 +649,11 @@ export function ApplicationForm(props: ApplicationFormProps) {
                 {missing.length > 0 && (
                   <button type="button" onClick={() => go(1)} className="mt-1 min-h-10 text-green-800 underline hover:text-green-700">
                     Go to customer details
+                  </button>
+                )}
+                {missingDocuments.length > 0 && (
+                  <button type="button" onClick={() => go(3)} className="mt-1 min-h-10 text-green-800 underline hover:text-green-700">
+                    Go to regulatory requirements
                   </button>
                 )}
               </div>

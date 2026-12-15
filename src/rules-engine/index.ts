@@ -5,7 +5,7 @@
 export { evaluate } from './evaluate';
 export { createEngine, RuleSetError } from './validate';
 export { AnswerValidationError, type AnswerIssue } from './answers';
-export { engineV1, currentEngine } from './definitions';
+export { engineV1, engineV2, currentEngine } from './definitions';
 export type { Condition } from './schema';
 export type {
   Answers,

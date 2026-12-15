@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aAnswers, answers, fiveFive, ids, run, singleTriggers, withB } from './fixtures';
 
-describe('Category A: a B trigger AND (row 70 or 71 Yes) AND row 75 No', () => {
+describe('Rule set v1 Category A: any B trigger, any row 70/71 Yes, and row 75 No', () => {
   it.each([
     ['CA-1', 'Yes', 'No', 'No', 'A'],
     ['CA-2', 'No', 'Yes', 'No', 'A'],

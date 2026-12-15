@@ -4,6 +4,7 @@ import { answersPatchSchema, commentsPatchSchema } from '@/applications/answers'
 import { draftPatchSchema } from '@/applications/fields';
 import { ApplicationError, getApplication, saveDraft } from '@/server/applications';
 import { apiUser } from '@/server/auth/current-user';
+import { cancelDraft } from '@/server/cancel-application';
 import { clientIp } from '@/server/request';
 
 type Context = { params: Promise<{ id: string }> };
@@ -53,6 +54,22 @@ export async function PATCH(req: Request, { params }: Context) {
     const { rowVersion, ...changes } = parsed.data;
     const application = await saveDraft(id, auth.user, rowVersion, changes, clientIp(req.headers));
     return NextResponse.json({ application });
+  } catch (e) {
+    if (e instanceof ApplicationError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
+}
+
+/** Permanently cancels an owned draft and releases its reference number for reuse. */
+export async function DELETE(req: Request, { params }: Context) {
+  const auth = await apiUser(['RM']);
+  if (auth.response) return auth.response;
+  const id = parseId((await params).id);
+  if (id === null) return notFound();
+
+  try {
+    await cancelDraft(id, auth.user, clientIp(req.headers));
+    return new NextResponse(null, { status: 204 });
   } catch (e) {
     if (e instanceof ApplicationError) return NextResponse.json({ error: e.message }, { status: e.status });
     throw e;

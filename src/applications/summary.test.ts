@@ -56,4 +56,9 @@ describe('buildSummary', () => {
     expect(s[0]!.rows.find((r) => r.label === 'Total Exposure')?.value).toBe('GHS 1,250.50');
     expect(s.find((x) => x.title.startsWith('4.'))?.rows[0]?.label).toBe('Other 2: Mining lease');
   });
+
+  it('does not include the removed loan reference field', () => {
+    const s = summarise({ ...blank, sector: 'SERVICES' }, { exclusion_list: 'No' });
+    expect(s[0]?.rows.map((row) => row.label)).not.toContain('Loan / Credit Reference');
+  });
 });

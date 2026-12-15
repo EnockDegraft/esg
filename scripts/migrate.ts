@@ -11,9 +11,13 @@ import path from 'node:path';
 import mysql, { type RowDataPacket } from 'mysql2/promise';
 import formV1 from '../src/rules-engine/definitions/form.v1.json';
 import rulesV1 from '../src/rules-engine/definitions/rules.v1.json';
+import rulesV2 from '../src/rules-engine/definitions/rules.v2.json';
 import { createEngine } from '../src/rules-engine/validate';
 
-const definitions = [{ form: formV1, rules: rulesV1 }];
+const definitions = [
+  { form: formV1, rules: rulesV1 },
+  { form: formV1, rules: rulesV2 },
+];
 const refresh = process.argv.includes('--refresh-definitions');
 
 async function main() {

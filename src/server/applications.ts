@@ -44,7 +44,7 @@ export interface OfficialResult {
 /** A refusal the route handler turns into an HTTP status. */
 export class ApplicationError extends Error {
   constructor(
-    readonly status: 400 | 404 | 409,
+    readonly status: 400 | 404 | 409 | 500,
     message: string,
     /** Required fields still blank, when that is the reason. */
     readonly missing: string[] = [],
@@ -143,21 +143,33 @@ function canView(row: Pick<Row, 'rm_user_id' | 'status'>, viewer: SessionUser): 
 }
 
 /**
- * Starts a draft for an RM. The reference number comes from reference_counters, incremented with
- * LAST_INSERT_ID so two RMs starting at the same moment never get the same number.
+ * Starts a draft for an RM. A released reference is reused first; otherwise reference_counters
+ * increments with LAST_INSERT_ID so two RMs starting at the same moment never get the same number.
  * Originating RM and business unit are prefilled from AD; the RM can change them.
  */
 export async function createDraft(user: SessionUser, ip: string | null): Promise<{ id: number; referenceNo: string }> {
   const year = new Date().getUTCFullYear();
   return transaction(async (conn) => {
-    await execute(
-      `INSERT INTO reference_counters (year, current_value) VALUES (?, LAST_INSERT_ID(1))
-       ON DUPLICATE KEY UPDATE current_value = LAST_INSERT_ID(current_value + 1)`,
+    const [reusable] = await query<{ sequence_no: number }>(
+      'SELECT sequence_no FROM reusable_reference_numbers WHERE year = ? ORDER BY sequence_no LIMIT 1 FOR UPDATE',
       [year],
       conn,
     );
-    const [seq] = await query<{ value: number }>('SELECT LAST_INSERT_ID() AS value', [], conn);
-    const referenceNo = formatReference(year, Number(seq?.value));
+    let sequence: number;
+    if (reusable) {
+      sequence = Number(reusable.sequence_no);
+      await execute('DELETE FROM reusable_reference_numbers WHERE year = ? AND sequence_no = ?', [year, sequence], conn);
+    } else {
+      await execute(
+        `INSERT INTO reference_counters (year, current_value) VALUES (?, LAST_INSERT_ID(1))
+         ON DUPLICATE KEY UPDATE current_value = LAST_INSERT_ID(current_value + 1)`,
+        [year],
+        conn,
+      );
+      const [seq] = await query<{ value: number }>('SELECT LAST_INSERT_ID() AS value', [], conn);
+      sequence = Number(seq?.value);
+    }
+    const referenceNo = formatReference(year, sequence);
     const today = new Date().toISOString().slice(0, 10);
     const result = await execute(
       `INSERT INTO applications (reference_no, status, rm_user_id, form_version, date_of_request, originating_rm, originating_business_unit)

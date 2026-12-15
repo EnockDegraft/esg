@@ -31,6 +31,14 @@ function absolutePath(storedPath: string): string {
   return full;
 }
 
+/** Removes every uploaded file for a cancelled draft after its database row has been deleted. */
+export async function removeApplicationFiles(applicationId: number): Promise<void> {
+  const root = storageRoot();
+  const directory = path.resolve(root, String(applicationId));
+  if (!directory.startsWith(root + path.sep)) throw new Error('Application file directory is outside the file store');
+  await rm(directory, { recursive: true, force: true });
+}
+
 interface Row {
   id: number;
   doc_type: string;

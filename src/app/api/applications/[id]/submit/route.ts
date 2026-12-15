@@ -8,7 +8,7 @@ import { submitApplication } from '@/server/submit';
 
 type Context = { params: Promise<{ id: string }> };
 
-const body = z.object({ rowVersion: z.number().int().positive(), attest: z.boolean().optional() }).strict();
+const body = z.object({ rowVersion: z.number().int().positive(), attest: z.boolean() }).strict();
 
 /**
  * Submits the draft: { rowVersion, attest }. The server works out the result; nothing about it is read
@@ -24,7 +24,7 @@ export async function POST(req: Request, { params }: Context) {
   if (!parsed.success) return NextResponse.json({ error: 'Send only the current rowVersion and the attestation.' }, { status: 400 });
 
   try {
-    const application = await submitApplication(Number(raw), auth.user, parsed.data.rowVersion, parsed.data.attest === true, clientIp(req.headers));
+    const application = await submitApplication(Number(raw), auth.user, parsed.data.rowVersion, parsed.data.attest, clientIp(req.headers));
     // Sending can take a while (PDF + SMTP); the outbox keeps it safe if it fails, and `npm run mail:send` retries.
     after(() => deliverDueEmails().catch((e) => console.error('email delivery failed:', e)));
     return NextResponse.json({ application });

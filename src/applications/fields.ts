@@ -31,6 +31,16 @@ export const FACILITY_TYPE_OPTIONS: readonly Option[] = [
   { code: 'OTHER', label: 'Other' },
 ];
 
+export const TENOR_OPTIONS: readonly Option[] = [
+  { code: 'SIX_MONTHS', label: '6 Months' },
+  { code: 'TWELVE_MONTHS', label: '12 Months' },
+  { code: 'EIGHTEEN_MONTHS', label: '18 Months' },
+  { code: 'TWENTY_FOUR_MONTHS', label: '24 Months' },
+  { code: 'THIRTY_SIX_MONTHS', label: '36 Months' },
+  { code: 'FORTY_EIGHT_MONTHS', label: '48 Months' },
+  { code: 'SIXTY_MONTHS', label: '60 Months' },
+];
+
 /** Lists!C2:C3 (dropdown F15). */
 export const BORROWER_TYPE_OPTIONS: readonly Option[] = [
   { code: 'EXISTING', label: 'Existing' },
@@ -80,7 +90,6 @@ export const draftPatchSchema = z
   .object({
     dateOfRequest: isoDate,
     customerName: text(200),
-    loanReference: text(60),
     accountNumber: text(30),
     customerSinceYear: z.number().int().min(1900).max(2100).nullable(),
     natureOfBusiness: text(400),
@@ -92,7 +101,7 @@ export const draftPatchSchema = z
     facilityType: choice(FACILITY_TYPE_OPTIONS),
     currentFacilityAmount: amount,
     existingExposure: amount,
-    tenor: text(60),
+    tenor: choice(TENOR_OPTIONS),
     purposeOfFacility: text(400),
     sdgs: z
       .array(z.enum(codes(SDG_OPTIONS)))
@@ -118,7 +127,6 @@ export type DraftField = keyof DraftPatch;
 export const FIELD_COLUMNS: Record<DraftField, string> = {
   dateOfRequest: 'date_of_request',
   customerName: 'customer_name',
-  loanReference: 'loan_reference',
   accountNumber: 'account_number',
   customerSinceYear: 'customer_since_year',
   natureOfBusiness: 'nature_of_business',
@@ -146,7 +154,6 @@ export const FIELD_COLUMNS: Record<DraftField, string> = {
 export const FIELD_LABELS: Record<DraftField, string> = {
   dateOfRequest: 'Date of Request',
   customerName: 'Customer Name',
-  loanReference: 'Loan / Credit Reference',
   accountNumber: 'Account Number',
   customerSinceYear: 'Customer Since',
   natureOfBusiness: 'Nature of Business',

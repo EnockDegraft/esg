@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { DOC_TYPE_CODES, MAX_FILE_BYTES, cleanFileName, detectKind, formatSize, precheckFile } from './attachments';
+import {
+  DOC_TYPE_CODES,
+  MAX_FILE_BYTES,
+  cleanFileName,
+  detectKind,
+  formatSize,
+  missingRegulatoryAttachments,
+  precheckFile,
+} from './attachments';
 
 const bytes = (...b: number[]) => new Uint8Array([...b, 0, 0, 0, 0, 0, 0, 0, 0]);
 const PDF = bytes(0x25, 0x50, 0x44, 0x46, 0x2d, 0x31);
@@ -12,6 +20,27 @@ describe('DOC_TYPE_CODES', () => {
   it('has every section 4 item plus the exclusion screening form', () => {
     for (const code of ['EPA', 'ESIA', 'FACTORY_SAFETY', 'OTHER_4', 'EXCLUSION_SCREENING']) expect(DOC_TYPE_CODES.has(code)).toBe(true);
     expect(DOC_TYPE_CODES.has('category')).toBe(false);
+  });
+});
+
+describe('missingRegulatoryAttachments', () => {
+  const attachment = (docType: string) => ({
+    id: 1,
+    docType,
+    name: 'copy.pdf',
+    sizeBytes: 100,
+    uploadedAt: '2026-12-08T10:00:00.000Z',
+    uploadedBy: 'RM',
+  });
+
+  it('requires a copy for each selected regulatory item and ignores unselected items', () => {
+    expect(missingRegulatoryAttachments(['EPA', 'GSA'], [attachment('EPA')])).toEqual([
+      expect.objectContaining({ code: 'GSA' }),
+    ]);
+  });
+
+  it('does not require uploads when no regulatory item is selected', () => {
+    expect(missingRegulatoryAttachments([], [])).toEqual([]);
   });
 });
 

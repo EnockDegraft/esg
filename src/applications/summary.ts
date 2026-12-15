@@ -96,7 +96,7 @@ function fieldValue(f: DraftField, fields: DraftFields): string {
 }
 
 const SECTION_1: readonly DraftField[] = [
-  'dateOfRequest', 'customerName', 'customerSinceYear', 'accountNumber', 'loanReference', 'natureOfBusiness', 'sector', 'sectorOther',
+  'dateOfRequest', 'customerName', 'customerSinceYear', 'accountNumber', 'natureOfBusiness', 'sector', 'sectorOther',
   'businessLocation', 'projectLocation', 'hseOfficer', 'facilityType', 'currentFacilityAmount', 'existingExposure', 'tenor',
   'purposeOfFacility', 'sdgs', 'originatingRm', 'originatingBusinessUnit', 'borrowerType',
 ];
@@ -180,4 +180,4 @@ export function buildSummary(input: SummaryInput): SummarySection[] {
 
 /** The attestation text (row 100), shown on page 6 and in the PDF. */
 export const ATTESTATION_TEXT =
-  "I confirm that the information provided in this application and the supporting documents reflect true and accurate information obtained from the customer, facility request documentation and my knowledge of the customer's operations.";
+  "I confirm that the information provided in this application and the supporting documents reflect true and accurate information obtained from the customer, facility request documentation and my knowledge of the customer's operations. I understand this application cannot be edited once it has been submitted.";

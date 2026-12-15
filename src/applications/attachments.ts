@@ -15,6 +15,14 @@ export const DOC_TYPES: readonly { code: string; label: string }[] = [
 ];
 export const DOC_TYPE_CODES = new Set(DOC_TYPES.map((d) => d.code));
 
+/** Selected regulatory documents that do not yet have an uploaded copy. */
+export function missingRegulatoryAttachments(selected: readonly string[], attachments: readonly AttachmentInfo[]) {
+  const uploaded = new Set(attachments.map((a) => a.docType));
+  return DOC_TYPES.filter(
+    (doc) => doc.code !== 'EXCLUSION_SCREENING' && selected.includes(doc.code) && !uploaded.has(doc.code),
+  );
+}
+
 export const MAX_FILE_MB = 10;
 export const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 /** Per application, so a draft cannot fill the file store. */

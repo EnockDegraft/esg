@@ -14,7 +14,11 @@ const blank: DraftFields = Object.fromEntries(Object.keys(FIELD_COLUMNS).map((k)
 
 describe('draftPatchSchema', () => {
   it('accepts a partial patch and turns blank text into null', () => {
-    expect(draftPatchSchema.parse({ customerName: '  Acme Farms  ', tenor: '   ' })).toEqual({ customerName: 'Acme Farms', tenor: null });
+    expect(draftPatchSchema.parse({ customerName: '  Acme Farms  ', purposeOfFacility: '   ', tenor: null })).toEqual({
+      customerName: 'Acme Farms',
+      purposeOfFacility: null,
+      tenor: null,
+    });
   });
 
   it('rejects unknown fields, so nothing outside sections 1-2 can be written', () => {

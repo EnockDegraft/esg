@@ -1,5 +1,6 @@
 import 'server-only';
 import { engineInput } from '@/applications/answers';
+import { missingRegulatoryAttachments } from '@/applications/attachments';
 import { missingFields } from '@/applications/fields';
 import { currentEngine, evaluate } from '@/rules-engine';
 import { type ApplicationView, ApplicationError, getApplication } from './applications';
@@ -33,6 +34,7 @@ export async function submitApplication(
 
   const result = evaluate(currentEngine, engineInput(app.fields, app.answers));
   const fieldGaps = missingFields(app.fields);
+  const attachments = await listAttachments(id);
   let status: 'SUBMITTED' | 'REFERRED';
   if (result.blocked) {
     if (fieldGaps.length > 0) throw new ApplicationError(400, 'Some required fields are still blank.', fieldGaps);
@@ -40,13 +42,21 @@ export async function submitApplication(
   } else {
     const gaps = [...fieldGaps, ...result.missing];
     if (gaps.length > 0) throw new ApplicationError(400, 'Some required answers are still blank.', gaps);
+    const selectedDocuments = Array.isArray(app.answers.regulatory_documents) ? app.answers.regulatory_documents : [];
+    const missingDocuments = missingRegulatoryAttachments(selectedDocuments, attachments);
+    if (missingDocuments.length > 0) {
+      throw new ApplicationError(
+        400,
+        'Attach a copy for each selected regulatory document before submitting.',
+        missingDocuments.map((doc) => `${doc.label} attachment`),
+      );
+    }
     // With every required answer given the engine always settles a category; this guards against a rule set that does not.
     if (result.category === null) throw new ApplicationError(400, 'The category could not be determined from the answers.');
-    if (!attest) throw new ApplicationError(400, 'Tick the attestation before submitting.', ['attestation']);
     status = 'SUBMITTED';
   }
-  const attested = status === 'SUBMITTED';
-  const attachments = await listAttachments(id);
+  if (!attest) throw new ApplicationError(400, 'Confirm the information is true and that the form cannot be edited after submission.', ['attestation']);
+  const attested = attest;
 
   await transaction(async (conn) => {
     // The row_version check makes sure the answers just evaluated are the ones being submitted.

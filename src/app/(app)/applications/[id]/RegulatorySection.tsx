@@ -1,7 +1,7 @@
 'use client';
 
 import type { AnswerValue } from '@/applications/answers';
-import type { AttachmentInfo } from '@/applications/attachments';
+import { missingRegulatoryAttachments, type AttachmentInfo } from '@/applications/attachments';
 import { currentEngine } from '@/rules-engine';
 import { DocumentUpload } from './DocumentUpload';
 
@@ -22,6 +22,7 @@ interface Props {
 /** Section 4 (rows 27-38): tick each applicable document and attach available copies. */
 export function RegulatorySection({ applicationId, answers, attachments, errors, readOnly, setAnswer, onAdded, onRemoved }: Props) {
   const ticked = Array.isArray(answers.regulatory_documents) ? answers.regulatory_documents : [];
+  const missingAttachments = new Set(missingRegulatoryAttachments(ticked, attachments).map((doc) => doc.code));
 
   const toggle = (code: string) => {
     const next = ticked.includes(code) ? ticked.filter((c) => c !== code) : [...ticked, code];
@@ -34,8 +35,8 @@ export function RegulatorySection({ applicationId, answers, attachments, errors,
     <section className="mt-2 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <h2 className="font-semibold">4. Regulatory requirements and supporting documents</h2>
       <p className="mt-1 text-sm text-slate-600">
-        Tick each applicable item and attach available copies. Leave other items unticked. The ESG analyst will confirm applicability, validity,
-        expiry dates and any gaps.
+        Tick each applicable item and attach a copy for every selected item. Leave other items unticked. The ESG analyst will confirm applicability,
+        validity, expiry dates and any gaps.
       </p>
       {errors['a:regulatory_documents'] && <p className="mt-2 text-xs text-red-700">{errors['a:regulatory_documents']}</p>}
 
@@ -71,6 +72,9 @@ export function RegulatorySection({ applicationId, answers, attachments, errors,
               )}
               {(checked || files.length > 0) && (
                 <div className="pl-6">
+                  {missingAttachments.has(o.code) && (
+                    <p className="mb-1 text-xs text-red-700">Required: attach a copy before submitting.</p>
+                  )}
                   <DocumentUpload
                     applicationId={applicationId}
                     docType={o.code}
