@@ -224,6 +224,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
   const visiblePages = PAGES.filter((p) => pageSections(p.no).some((s) => result.visibleSections.includes(s)));
   // A page that is now hidden (e.g. after answering Yes on the exclusion list) falls back to the nearest one before it.
   const current = visiblePages.filter((p) => p.no <= page && p.built).at(-1)?.no ?? 1;
+  // The tab row also lists page 5 (disabled) when it is not part of the form, unless the exclusion list blocks the form.
+  const navPages = PAGES.filter((p) => visiblePages.some((v) => v.no === p.no) || (p.no === 5 && !result.blocked));
 
   /** Saves anything pending, then submits. The server decides the outcome from the saved answers. */
   const submit = async () => {
@@ -355,22 +357,31 @@ export function ApplicationForm(props: ApplicationFormProps) {
       </div>
 
       <nav ref={pagesNav} aria-label="Form pages" className="-mx-2 mt-4 flex gap-2 overflow-x-auto px-2 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-        {visiblePages.map((p) => {
+        {navPages.map((p) => {
           const active = p.no === current;
+          // Page 5 is listed even when it is not part of this form, but cannot be opened.
+          const notApplicable = !visiblePages.some((v) => v.no === p.no);
+          const disabled = !p.built || notApplicable;
           return (
             <button
               key={p.no}
               type="button"
               onClick={() => go(p.no)}
-              disabled={!p.built}
+              disabled={disabled}
               aria-current={active ? 'step' : undefined}
-              title={p.built ? undefined : `Arrives in build step ${p.buildStep}`}
+              title={
+                notApplicable
+                  ? 'Not part of this form (appears when a Category B trigger applies)'
+                  : p.built
+                    ? undefined
+                    : `Arrives in build step ${p.buildStep}`
+              }
               className={`min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-sm ${
                 active
                   ? 'border-green-800 bg-green-800 text-white'
-                  : p.built
-                    ? 'border-slate-300 bg-white hover:bg-slate-100'
-                    : 'border-dashed border-slate-300 text-slate-400'
+                  : disabled
+                    ? 'cursor-not-allowed border-dashed border-slate-300 text-slate-400'
+                    : 'border-slate-300 bg-white hover:bg-slate-100'
               }`}
             >
               {p.no}. {p.short}
