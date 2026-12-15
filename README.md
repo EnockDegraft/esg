@@ -11,6 +11,12 @@ Built with Next.js, React, TypeScript and MySQL.
 3. `npm run db:migrate`
 4. `npm run dev`, then open http://localhost:3000
 
+## Users and roles
+
+- AD only proves who the person is. A new user is saved automatically at first sign-in with the name and email from AD, then picks their branch or department and a role (Relationship Manager, Manager or ESG Officer) on the setup page. The branch list is in `src/server/branches.ts`.
+- Admins are never chosen by the user. An admin adds another admin by AD username on the Users page, where admins can also change a user's branch or role and disable or enable accounts. A disabled user loses access on their next request.
+- To create the first admin, insert it once: `INSERT INTO users (ad_username, display_name, roles) VALUES ('your.ad.username', 'your.ad.username', '["ADMIN"]');`. In dev mode `admin.test` is already an admin.
+
 ## Email
 
 Each submission and exclusion referral is emailed to `ESG_UNIT_EMAILS` with a PDF of the form. Set the `SMTP_*` and `MAIL_FROM` settings for real sending (required in production). Without `SMTP_HOST`, in development, emails are written to `storage/mail-preview/` instead. Run `npm run mail:send` every few minutes (cron or Task Scheduler) to retry any that failed.

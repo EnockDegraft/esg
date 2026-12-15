@@ -1,9 +1,35 @@
-/** Roles, username handling and AD group mapping. Pure functions, unit tested. */
+/** Roles and username handling. Pure functions, unit tested. */
 
 export const ROLES = ['RM', 'SUPERVISOR', 'ESG', 'MANAGEMENT', 'ADMIN'] as const;
 export type Role = (typeof ROLES)[number];
 
-export type RoleGroups = Record<Role, string[]>;
+export const ROLE_LABELS: Record<Role, string> = {
+  RM: 'Relationship Manager',
+  SUPERVISOR: 'Supervisor',
+  ESG: 'ESG Officer',
+  MANAGEMENT: 'Manager',
+  ADMIN: 'Admin',
+};
+
+/** The role a person works in. Everyone has one. ADMIN is extra, and only another admin can give it. */
+export const WORK_ROLES = ['RM', 'SUPERVISOR', 'ESG', 'MANAGEMENT'] as const;
+
+/** The work roles a person may pick for themselves the first time they sign in. */
+export const SELF_SELECT_ROLES = ['RM', 'MANAGEMENT', 'ESG'] as const;
+
+/** A person's work role, or null if they have not picked one yet. */
+export const workRoleOf = (roles: readonly Role[]): Role | null => roles.find((r) => r !== 'ADMIN') ?? null;
+
+export function buildRoles(workRole: Role | null, isAdmin: boolean): Role[] {
+  const roles: Role[] = [];
+  if (workRole) roles.push(workRole);
+  if (isAdmin) roles.push('ADMIN');
+  return roles;
+}
+
+/** True until the person has picked a branch or department and a role. */
+export const needsSetup = (user: { department: string | null; roles: readonly Role[] }): boolean =>
+  !user.department || workRoleOf(user.roles) === null;
 
 /**
  * Accepts "jdoe", "ADB\jdoe" or "jdoe@adb.local" and returns the lower-case sAMAccountName,
@@ -30,20 +56,6 @@ export function checkCredentials(username: unknown, password: unknown): Credenti
   if (password.length === 0 || password.length > 512) return { ok: false };
   const name = normaliseUsername(username);
   return name ? { ok: true, username: name } : { ok: false };
-}
-
-/** Lower case, and no spaces around "," and "=", so DNs from AD and from config compare equal. */
-export function normaliseDn(dn: string): string {
-  return dn
-    .trim()
-    .toLowerCase()
-    .replace(/\s*([,=])\s*/g, '$1');
-}
-
-/** Roles whose configured groups appear in the user's memberOf list. Direct membership only. */
-export function rolesFromGroups(memberOf: string[], mapping: RoleGroups): Role[] {
-  const groups = new Set(memberOf.map(normaliseDn));
-  return ROLES.filter((role) => mapping[role].some((dn) => groups.has(normaliseDn(dn))));
 }
 
 export const hasRole = (roles: readonly Role[], wanted: readonly Role[]): boolean =>

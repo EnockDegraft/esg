@@ -1,19 +1,17 @@
 import 'server-only';
 import { AndFilter, Client, EqualityFilter, InvalidCredentialsError, type Entry } from 'ldapts';
 import { env } from '../env';
-import { type Role, type RoleGroups, rolesFromGroups } from './roles';
 
+/** What AD tells us about a person. Their branch and role are chosen in the app, not taken from AD. */
 export interface DirectoryUser {
   username: string;
   displayName: string;
   email: string | null;
-  department: string | null;
-  roles: Role[];
 }
 
 export type AuthOutcome =
   | { ok: true; user: DirectoryUser }
-  | { ok: false; reason: 'bad_credentials' | 'no_role' | 'ldap_error' };
+  | { ok: false; reason: 'bad_credentials' | 'ldap_error' };
 
 type Value = Entry[string];
 
@@ -21,17 +19,6 @@ const asStrings = (v: Value | undefined): string[] =>
   v === undefined ? [] : (Array.isArray(v) ? v : [v]).map((x) => (Buffer.isBuffer(x) ? x.toString('utf8') : String(x)));
 
 const first = (v: Value | undefined): string | null => asStrings(v)[0] ?? null;
-
-function roleGroups(): RoleGroups {
-  const e = env();
-  return {
-    RM: e.ROLE_GROUPS_RM,
-    SUPERVISOR: e.ROLE_GROUPS_SUPERVISOR,
-    ESG: e.ROLE_GROUPS_ESG,
-    MANAGEMENT: e.ROLE_GROUPS_MANAGEMENT,
-    ADMIN: e.ROLE_GROUPS_ADMIN,
-  };
-}
 
 function client(): Client {
   const e = env();
@@ -48,19 +35,21 @@ const ACCOUNT_DISABLED = 0x2;
 /**
  * Signs a user in against Active Directory:
  * 1. bind as the service account and find exactly one enabled user with this sAMAccountName;
- * 2. bind as that user with the password given (this is the password check);
- * 3. map the user's groups to roles. No role means no access.
+ * 2. bind as that user with the password given (this is the password check).
  * `username` must already be normalised and the password non-empty (see checkCredentials).
  */
 export async function authenticateWithAD(username: string, password: string): Promise<AuthOutcome> {
-  if (!password) return { ok: false, reason: 'bad_credentials' };
   const e = env();
+  // Without AD settings (local development) there is nobody to check against.
+  if (!password || !e.LDAP_URL || !e.LDAP_BASE_DN || !e.LDAP_BIND_DN || !e.LDAP_BIND_PASSWORD) {
+    return { ok: false, reason: 'bad_credentials' };
+  }
 
   let entry: Entry;
   const service = client();
   try {
-    await service.bind(e.LDAP_BIND_DN!, e.LDAP_BIND_PASSWORD!);
-    const { searchEntries } = await service.search(e.LDAP_BASE_DN!, {
+    await service.bind(e.LDAP_BIND_DN, e.LDAP_BIND_PASSWORD);
+    const { searchEntries } = await service.search(e.LDAP_BASE_DN, {
       scope: 'sub',
       filter: new AndFilter({
         filters: [
@@ -69,7 +58,7 @@ export async function authenticateWithAD(username: string, password: string): Pr
           new EqualityFilter({ attribute: 'sAMAccountName', value: username }), // value is escaped by ldapts
         ],
       }),
-      attributes: ['sAMAccountName', 'displayName', 'mail', 'department', 'memberOf', 'userAccountControl'],
+      attributes: ['sAMAccountName', 'displayName', 'mail', 'userAccountControl'],
       sizeLimit: 2,
     });
     if (searchEntries.length !== 1) return { ok: false, reason: 'bad_credentials' };
@@ -94,17 +83,8 @@ export async function authenticateWithAD(username: string, password: string): Pr
     await asUser.unbind().catch(() => undefined);
   }
 
-  const roles = rolesFromGroups(asStrings(entry.memberOf), roleGroups());
-  if (roles.length === 0) return { ok: false, reason: 'no_role' };
-
   return {
     ok: true,
-    user: {
-      username,
-      displayName: first(entry.displayName) ?? username,
-      email: first(entry.mail),
-      department: first(entry.department),
-      roles,
-    },
+    user: { username, displayName: first(entry.displayName) ?? username, email: first(entry.mail) },
   };
 }

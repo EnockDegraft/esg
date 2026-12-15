@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type RoleGroups, checkCredentials, normaliseDn, normaliseUsername, rolesFromGroups } from './roles';
+import { buildRoles, checkCredentials, needsSetup, normaliseUsername, workRoleOf } from './roles';
 
 describe('normaliseUsername', () => {
   it.each([
@@ -37,34 +37,40 @@ describe('checkCredentials', () => {
   });
 });
 
-describe('rolesFromGroups', () => {
-  const mapping: RoleGroups = {
-    RM: ['CN=ESRM-RM,OU=Groups,DC=adb,DC=local'],
-    SUPERVISOR: [],
-    ESG: ['CN=ESRM-ESG-Unit,OU=Groups,DC=adb,DC=local', 'CN=ESG-Analysts,OU=Groups,DC=adb,DC=local'],
-    MANAGEMENT: [],
-    ADMIN: ['CN=ESRM-Admins,OU=Groups,DC=adb,DC=local'],
-  };
-
-  it('maps groups to roles, ignoring case and spaces in the DN', () => {
-    expect(rolesFromGroups(['cn=esrm-rm, ou=groups, dc=adb, dc=local'], mapping)).toEqual(['RM']);
+describe('work role and admin', () => {
+  it('finds the work role whether or not the person is also an admin', () => {
+    expect(workRoleOf(['RM'])).toBe('RM');
+    expect(workRoleOf(['ADMIN', 'ESG'])).toBe('ESG');
   });
 
-  it('any of several groups grants the role, and roles come out in a fixed order', () => {
-    expect(
-      rolesFromGroups(['CN=ESRM-Admins,OU=Groups,DC=adb,DC=local', 'CN=ESG-Analysts,OU=Groups,DC=adb,DC=local'], mapping),
-    ).toEqual(['ESG', 'ADMIN']);
+  it('has no work role for an admin who has not picked one, or for nobody', () => {
+    expect(workRoleOf(['ADMIN'])).toBeNull();
+    expect(workRoleOf([])).toBeNull();
   });
 
-  it('gives no roles for unrelated groups', () => {
-    expect(rolesFromGroups(['CN=Domain Users,CN=Users,DC=adb,DC=local'], mapping)).toEqual([]);
+  it('builds the roles list from a work role and an admin flag', () => {
+    expect(buildRoles('RM', false)).toEqual(['RM']);
+    expect(buildRoles('ESG', true)).toEqual(['ESG', 'ADMIN']);
+    expect(buildRoles(null, true)).toEqual(['ADMIN']);
+    expect(buildRoles(null, false)).toEqual([]);
+  });
+});
+
+describe('needsSetup', () => {
+  it('is true for a new user with no branch and no role', () => {
+    expect(needsSetup({ department: null, roles: [] })).toBe(true);
   });
 
-  it('does not match a group whose name only starts the same way', () => {
-    expect(rolesFromGroups(['CN=ESRM-RM-Old,OU=Groups,DC=adb,DC=local'], mapping)).toEqual([]);
+  it('is true when only one of the two is set', () => {
+    expect(needsSetup({ department: 'Kumasi Branch', roles: [] })).toBe(true);
+    expect(needsSetup({ department: null, roles: ['RM'] })).toBe(true);
   });
 
-  it('normaliseDn trims and lower-cases', () => {
-    expect(normaliseDn(' CN = A , DC = B ')).toBe('cn=a,dc=b');
+  it('is true for an admin added by another admin, who still has to pick a branch and role', () => {
+    expect(needsSetup({ department: null, roles: ['ADMIN'] })).toBe(true);
+  });
+
+  it('is false once a branch and a work role are set', () => {
+    expect(needsSetup({ department: 'Kumasi Branch', roles: ['RM'] })).toBe(false);
   });
 });

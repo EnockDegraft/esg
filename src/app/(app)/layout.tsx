@@ -1,13 +1,6 @@
 import Link from 'next/link';
 import { requireUser } from '@/server/auth/current-user';
-
-const ROLE_LABEL: Record<string, string> = {
-  RM: 'Relationship Manager',
-  SUPERVISOR: 'Supervisor',
-  ESG: 'ESG Unit',
-  MANAGEMENT: 'Management',
-  ADMIN: 'Admin',
-};
+import { ROLE_LABELS, hasRole } from '@/server/auth/roles';
 
 const NAV = [
   { href: '/applications', label: 'Applications' },
@@ -17,7 +10,8 @@ const NAV = [
 /** Shell for every signed-in page. On phones the links move to their own row under the title bar. */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const roles = `${user.roles.map((r) => ROLE_LABEL[r] ?? r).join(', ')}${user.department ? ` · ${user.department}` : ''}`;
+  const roles = `${user.roles.map((r) => ROLE_LABELS[r]).join(', ')}${user.department ? ` · ${user.department}` : ''}`;
+  const nav = hasRole(user.roles, ['ADMIN']) ? [...NAV, { href: '/users', label: 'Users' }] : NAV;
 
   return (
     <div className="min-h-screen">
@@ -27,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             ADB · ESRM
           </Link>
           <nav className="hidden gap-4 text-sm sm:flex">
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <Link key={n.href} href={n.href} className="py-2 hover:underline">
                 {n.label}
               </Link>
@@ -46,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         </div>
         <nav className="flex border-t border-slate-100 px-2 text-sm sm:hidden">
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <Link key={n.href} href={n.href} className="flex min-h-11 items-center px-3 hover:underline">
               {n.label}
             </Link>

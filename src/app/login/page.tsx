@@ -26,7 +26,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         {devMode && (
           <div className="mt-6 rounded border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
             <p className="font-semibold">Development sign-in (AUTH_MODE=dev)</p>
-            <p className="mt-1">Any password works. Test users:</p>
+            <p className="mt-1">Demo users sign in with any password. AD accounts sign in as normal. Demo users:</p>
             <ul className="mt-1 space-y-0.5 font-mono">
               {DEV_USERS.map((u) => (
                 <li key={u.username}>

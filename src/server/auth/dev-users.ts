@@ -1,10 +1,17 @@
 import type { DirectoryUser } from './directory';
+import type { Role } from './roles';
+
+/** A demo user comes with the branch and roles a real user would pick or be given. */
+export interface DemoUser extends DirectoryUser {
+  department: string;
+  roles: Role[];
+}
 
 /**
- * Fixed test users for AUTH_MODE=dev (local development only; env() refuses dev mode in production).
- * Any non-empty password is accepted.
+ * Fixed demo users for AUTH_MODE=dev (local development only; env() refuses dev mode in production).
+ * Any non-empty password is accepted. Real AD users can sign in at the same time.
  */
-export const DEV_USERS: DirectoryUser[] = [
+export const DEV_USERS: DemoUser[] = [
   { username: 'rm.test', displayName: 'Test RM', email: 'rm.test@example.invalid', department: 'Accra Main Branch', roles: ['RM'] },
   { username: 'rm2.test', displayName: 'Second Test RM', email: 'rm2.test@example.invalid', department: 'Kumasi Branch', roles: ['RM'] },
   { username: 'supervisor.test', displayName: 'Test Supervisor', email: 'supervisor.test@example.invalid', department: 'Accra Main Branch', roles: ['SUPERVISOR'] },
@@ -13,6 +20,6 @@ export const DEV_USERS: DirectoryUser[] = [
   { username: 'admin.test', displayName: 'Test Admin', email: 'admin.test@example.invalid', department: 'ESG Unit', roles: ['ADMIN', 'ESG'] },
 ];
 
-export function authenticateDev(username: string): DirectoryUser | null {
+export function authenticateDev(username: string): DemoUser | null {
   return DEV_USERS.find((u) => u.username === username) ?? null;
 }

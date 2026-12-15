@@ -17,6 +17,7 @@ const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     DATABASE_URL: z.string().startsWith('mysql://'),
+    /** "dev" also signs in the demo users (never in production). AD sign-in works in both modes when LDAP_* is set. */
     AUTH_MODE: z.enum(['ad', 'dev']).default('ad'),
     LDAP_URL: z.string().optional(),
     LDAP_BASE_DN: z.string().optional(),
@@ -26,11 +27,6 @@ const schema = z
       .enum(['true', 'false'])
       .default('true')
       .transform((v) => v === 'true'),
-    ROLE_GROUPS_RM: groups,
-    ROLE_GROUPS_SUPERVISOR: groups,
-    ROLE_GROUPS_ESG: groups,
-    ROLE_GROUPS_MANAGEMENT: groups,
-    ROLE_GROUPS_ADMIN: groups,
     SESSION_IDLE_MINUTES: int(30),
     SESSION_MAX_HOURS: int(8),
     LOGIN_MAX_FAILURES_PER_USER: int(5),
