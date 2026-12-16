@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/server/auth/current-user';
 import { ROLE_LABELS, SELF_SELECT_ROLES, needsSetup } from '@/server/auth/roles';
-import { BRANCHES } from '@/server/branches';
+import { listBranches } from '@/server/branches';
 import { SetupForm } from './SetupForm';
 
 export const metadata: Metadata = { title: 'Set up your account · ESRM' };
@@ -23,7 +23,7 @@ export default async function SetupPage() {
         <p className="mt-1 text-sm text-slate-600">
           Tell us where you work and what you do. You can only choose this once. After that, ask an admin to change it.
         </p>
-        <SetupForm branches={BRANCHES} roles={roles} />
+        <SetupForm branches={await listBranches()} roles={roles} />
       </div>
     </main>
   );

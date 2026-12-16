@@ -1,5 +1,11 @@
+import 'server-only';
+import { query } from './db';
+
 /**
- * Branches and departments a user can belong to. Edit this list to match the bank's structure.
- * Users pick one on first sign-in, and an admin can change it later.
+ * Branches and departments a user can belong to, read from the `branches` table.
+ * To add or rename one, change that table. No code change is needed.
  */
-export const BRANCHES = ['Accra Main Branch', 'Kumasi Branch', 'ESG Unit', 'Credit Risk'] as const;
+export async function listBranches(): Promise<string[]> {
+  const rows = await query<{ name: string }>('SELECT name FROM branches ORDER BY name');
+  return rows.map((r) => r.name);
+}

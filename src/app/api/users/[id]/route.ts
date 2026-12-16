@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { audit } from '@/server/audit';
 import { apiUser } from '@/server/auth/current-user';
+import { listBranches } from '@/server/branches';
 import { clientIp } from '@/server/request';
 import { parseAdminChanges } from '@/server/user-input';
 import { updateUser } from '@/server/users';
@@ -13,7 +14,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (auth.response) return auth.response;
 
   const id = Number((await params).id);
-  const changes = parseAdminChanges(await req.json().catch(() => null));
+  const changes = parseAdminChanges(await req.json().catch(() => null), await listBranches());
   if (!Number.isInteger(id) || !changes) return fail(400, 'That change is not valid.');
 
   // Without this an admin could lock themselves, and possibly everyone, out.
