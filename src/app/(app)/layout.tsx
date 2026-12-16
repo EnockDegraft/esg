@@ -10,7 +10,7 @@ const NAV = [
 /** Shell for every signed-in page. On phones the links move to their own row under the title bar. */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const roles = `${user.roles.map((r) => ROLE_LABELS[r]).join(', ')}${user.department ? ` · ${user.department}` : ''}`;
+  const roles = `${user.roles.map((r) => ROLE_LABELS[r]).join(', ')}${user.branchName ? ` · ${user.branchName}` : ''}`;
   const nav = hasRole(user.roles, ['ADMIN']) ? [...NAV, { href: '/users', label: 'Users' }] : NAV;
 
   return (

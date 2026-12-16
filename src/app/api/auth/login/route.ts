@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   }
 
   // A demo user starts with their listed branch and role. An AD user starts with neither and picks them on /setup.
-  const start = demoUser ? { department: demoUser.department, roles: demoUser.roles } : undefined;
+  const start = demoUser ? { branchName: demoUser.branchName, roles: demoUser.roles } : undefined;
   const { id, active } = await saveSignIn(outcome.user, start);
   if (!active) {
     await recordAttempt(username, ip, false, 'inactive');

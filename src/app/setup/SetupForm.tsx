@@ -4,13 +4,13 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 interface Props {
-  branches: readonly string[];
+  branches: { id: number; name: string }[];
   roles: { value: string; label: string }[];
 }
 
 export function SetupForm({ branches, roles }: Props) {
   const router = useRouter();
-  const [department, setDepartment] = useState('');
+  const [branchId, setBranchId] = useState('');
   const [workRole, setWorkRole] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -23,7 +23,7 @@ export function SetupForm({ branches, roles }: Props) {
       const res = await fetch('/api/me/setup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ department, workRole }),
+        body: JSON.stringify({ branchId: Number(branchId), workRole }),
       });
       if (res.ok) {
         router.replace('/applications');
@@ -41,20 +41,20 @@ export function SetupForm({ branches, roles }: Props) {
   return (
     <form onSubmit={onSubmit} className="mt-6 space-y-4">
       <div>
-        <label htmlFor="department" className="block text-sm font-medium">
+        <label htmlFor="branch" className="block text-sm font-medium">
           Branch or department
         </label>
         <select
-          id="department"
-          value={department}
-          onChange={(e) => setDepartment(e.target.value)}
+          id="branch"
+          value={branchId}
+          onChange={(e) => setBranchId(e.target.value)}
           required
           className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
         >
           <option value="">Select…</option>
           {branches.map((b) => (
-            <option key={b} value={b}>
-              {b}
+            <option key={b.id} value={b.id}>
+              {b.name}
             </option>
           ))}
         </select>

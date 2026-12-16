@@ -31,8 +31,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     username: auth.user.username,
     entityType: 'user',
     entityId: id,
-    before: { department: result.before.department, roles: result.before.roles, active: result.before.active },
-    after: { department: result.after.department, roles: result.after.roles, active: result.after.active },
+    before: { branch: result.before.branchName, roles: result.before.roles, active: result.before.active },
+    after: { branch: result.after.branchName, roles: result.after.roles, active: result.after.active },
     ip: clientIp(req.headers),
   });
   return NextResponse.json({ ok: true });

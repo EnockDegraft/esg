@@ -11,7 +11,9 @@ export interface SessionUser {
   username: string;
   displayName: string;
   email: string | null;
-  department: string | null;
+  /** The user's branch or department: null until they have picked one. */
+  branchId: number | null;
+  branchName: string | null;
   roles: Role[];
 }
 
@@ -42,7 +44,8 @@ interface SessionRow {
   ad_username: string;
   display_name: string;
   email: string | null;
-  department: string | null;
+  branch_id: number | null;
+  branch_name: string | null;
   roles: Role[] | string;
 }
 
@@ -51,8 +54,8 @@ export async function findSession(token: string): Promise<SessionUser | null> {
   if (!token || token.length > 100) return null;
   const id = hashToken(token);
   const [row] = await query<SessionRow>(
-    `SELECT s.id AS session_id, s.last_seen_at, u.id, u.ad_username, u.display_name, u.email, u.department, u.roles
-       FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT s.id AS session_id, s.last_seen_at, u.id, u.ad_username, u.display_name, u.email, u.branch_id, b.name AS branch_name, u.roles
+       FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN branches b ON b.id = u.branch_id
       WHERE s.id = ? AND s.expires_at > UTC_TIMESTAMP(3) AND u.active = TRUE`,
     [id],
   );
@@ -70,7 +73,8 @@ export async function findSession(token: string): Promise<SessionUser | null> {
     username: row.ad_username,
     displayName: row.display_name,
     email: row.email,
-    department: row.department,
+    branchId: row.branch_id === null ? null : Number(row.branch_id),
+    branchName: row.branch_name,
     roles: typeof row.roles === 'string' ? (JSON.parse(row.roles) as Role[]) : row.roles,
   };
 }

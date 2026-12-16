@@ -13,7 +13,8 @@ Built with Next.js, React, TypeScript and MySQL.
 
 ## Users and roles
 
-- AD only proves who the person is. A new user is saved automatically at first sign-in with the name and email from AD, then picks their branch or department and a role (Relationship Manager, Manager or ESG Officer) on the setup page. The branch and department list is the `branches` table (created by migration 003). Add or rename one by changing that table.
+- AD only proves who the person is. A new user is saved automatically at first sign-in with the name and email from AD, then picks their branch or department and a role (Relationship Manager, Manager or ESG Officer) on the setup page. The branch and department list is the `branches` table (created by migration 003). Add or rename one by changing that table. Each user is linked to one branch (`users.branch_id`), and each application keeps the branch its RM was in when it was started (`applications.branch_id`).
+- Who sees which application: an RM sees their own. The ESG Unit and admins see every submitted or referred one. A supervisor sees the submitted or referred ones from their own branch, read-only. Drafts stay private to the RM. Managers see only their own.
 - Admins are never chosen by the user. An admin adds another admin by AD username on the Users page, where admins can also change a user's branch or role and disable or enable accounts. A disabled user loses access on their next request.
 - To create the first admin, insert it once: `INSERT INTO users (ad_username, display_name, roles) VALUES ('your.ad.username', 'your.ad.username', '["ADMIN"]');`. In dev mode `admin.test` is already an admin.
 

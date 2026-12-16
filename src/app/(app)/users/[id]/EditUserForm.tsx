@@ -5,10 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 interface Props {
-  user: { id: number; department: string; workRole: string; isAdmin: boolean; active: boolean };
+  user: { id: number; branchId: number | null; workRole: string; isAdmin: boolean; active: boolean };
   /** An admin cannot disable themselves or remove their own admin access. */
   isMe: boolean;
-  branches: string[];
+  branches: { id: number; name: string }[];
   roles: { value: string; label: string }[];
 }
 
@@ -16,7 +16,7 @@ const fieldClass = 'mt-1 w-full rounded border border-slate-300 px-3 py-2 text-s
 
 export function EditUserForm({ user, isMe, branches, roles }: Props) {
   const router = useRouter();
-  const [department, setDepartment] = useState(user.department);
+  const [branchId, setBranchId] = useState(String(user.branchId ?? ''));
   const [workRole, setWorkRole] = useState(user.workRole);
   const [isAdmin, setIsAdmin] = useState(user.isAdmin);
   const [active, setActive] = useState(user.active);
@@ -27,8 +27,8 @@ export function EditUserForm({ user, isMe, branches, roles }: Props) {
     e.preventDefault();
 
     // Send only what changed, so an unchanged field can never fail validation.
-    const changes: Record<string, string | boolean> = {};
-    if (department !== user.department) changes.department = department;
+    const changes: Record<string, string | number | boolean> = {};
+    if (branchId !== String(user.branchId ?? '')) changes.branchId = Number(branchId);
     if (workRole !== user.workRole) changes.workRole = workRole;
     if (isAdmin !== user.isAdmin) changes.isAdmin = isAdmin;
     if (active !== user.active) changes.active = active;
@@ -61,14 +61,14 @@ export function EditUserForm({ user, isMe, branches, roles }: Props) {
   return (
     <form onSubmit={onSubmit} className="mt-6 space-y-4 rounded-lg border border-slate-200 bg-white p-4">
       <div>
-        <label htmlFor="department" className="block text-sm font-medium">
+        <label htmlFor="branch" className="block text-sm font-medium">
           Branch or department
         </label>
-        <select id="department" value={department} onChange={(e) => setDepartment(e.target.value)} className={fieldClass}>
-          {!user.department && <option value="">Not set</option>}
+        <select id="branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} className={fieldClass}>
+          {user.branchId === null && <option value="">Not set</option>}
           {branches.map((b) => (
-            <option key={b} value={b}>
-              {b}
+            <option key={b.id} value={b.id}>
+              {b.name}
             </option>
           ))}
         </select>

@@ -58,7 +58,7 @@ export default async function UsersPage() {
                       {u.email ? ` · ${u.email}` : ''}
                     </p>
                   </td>
-                  <td className="px-4 py-2">{u.department ?? <span className="text-slate-400">Not set</span>}</td>
+                  <td className="px-4 py-2">{u.branchName ?? <span className="text-slate-400">Not set</span>}</td>
                   <td className="px-4 py-2">{workRole ? ROLE_LABELS[workRole] : <span className="text-slate-400">Not set</span>}</td>
                   <td className="px-4 py-2">
                     <span className={u.active ? 'text-green-800' : 'font-medium text-red-700'}>{u.active ? 'Active' : 'Disabled'}</span>

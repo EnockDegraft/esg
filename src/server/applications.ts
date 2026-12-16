@@ -68,6 +68,7 @@ type Row = Record<DraftField, unknown> & {
   reference_no: string;
   status: ApplicationStatus;
   rm_user_id: number;
+  branch_id: number | null;
   rm_name: string;
   form_version: number;
   row_version: number;
@@ -136,16 +137,22 @@ function toView(row: Row, viewer: SessionUser | null, extra: Pick<ApplicationVie
   };
 }
 
-/** Who may see an application: its RM always; the ESG Unit and admins once it is no longer a draft. */
-function canView(row: Pick<Row, 'rm_user_id' | 'status'>, viewer: SessionUser): boolean {
+/**
+ * Who may see an application: its RM always. Once it is no longer a draft, also the ESG Unit and admins,
+ * and a supervisor whose branch is the branch the application was started in. Nobody else can change it.
+ */
+export function canView(row: Pick<Row, 'rm_user_id' | 'status' | 'branch_id'>, viewer: SessionUser): boolean {
   if (row.rm_user_id === viewer.id) return true;
-  return row.status !== 'DRAFT' && hasRole(viewer.roles, ['ESG', 'ADMIN']);
+  if (row.status === 'DRAFT') return false;
+  if (hasRole(viewer.roles, ['ESG', 'ADMIN'])) return true;
+  return hasRole(viewer.roles, ['SUPERVISOR']) && viewer.branchId !== null && row.branch_id === viewer.branchId;
 }
 
 /**
  * Starts a draft for an RM. A released reference is reused first; otherwise reference_counters
  * increments with LAST_INSERT_ID so two RMs starting at the same moment never get the same number.
- * Originating RM and business unit are prefilled from AD; the RM can change them.
+ * Originating RM and business unit are prefilled from the RM's account; the RM can change them.
+ * The application's branch (used to show it to that branch's supervisors) is saved separately and cannot be changed.
  */
 export async function createDraft(user: SessionUser, ip: string | null): Promise<{ id: number; referenceNo: string }> {
   const year = new Date().getUTCFullYear();
@@ -172,9 +179,9 @@ export async function createDraft(user: SessionUser, ip: string | null): Promise
     const referenceNo = formatReference(year, sequence);
     const today = new Date().toISOString().slice(0, 10);
     const result = await execute(
-      `INSERT INTO applications (reference_no, status, rm_user_id, form_version, date_of_request, originating_rm, originating_business_unit)
-       VALUES (?, 'DRAFT', ?, ?, ?, ?, ?)`,
-      [referenceNo, user.id, currentEngine.form.version, today, user.displayName, user.department],
+      `INSERT INTO applications (reference_no, status, rm_user_id, branch_id, form_version, date_of_request, originating_rm, originating_business_unit)
+       VALUES (?, 'DRAFT', ?, ?, ?, ?, ?, ?)`,
+      [referenceNo, user.id, user.branchId, currentEngine.form.version, today, user.displayName, user.branchName],
       conn,
     );
     await audit(
@@ -187,7 +194,7 @@ export async function createDraft(user: SessionUser, ip: string | null): Promise
 
 async function load(id: number, viewer: SessionUser | null): Promise<ApplicationView | null> {
   const [row] = await query<Row>(
-    `SELECT a.id, a.reference_no, a.status, a.rm_user_id, u.display_name AS rm_name, a.form_version, a.row_version, a.updated_at,
+    `SELECT a.id, a.reference_no, a.status, a.rm_user_id, a.branch_id, u.display_name AS rm_name, a.form_version, a.row_version, a.updated_at,
             a.submitted_at, a.rm_attested_at, ${SELECT_FIELDS}
        FROM applications a JOIN users u ON u.id = a.rm_user_id
       WHERE a.id = ?`,

@@ -28,8 +28,8 @@ export function buildRoles(workRole: Role | null, isAdmin: boolean): Role[] {
 }
 
 /** True until the person has picked a branch or department and a role. */
-export const needsSetup = (user: { department: string | null; roles: readonly Role[] }): boolean =>
-  !user.department || workRoleOf(user.roles) === null;
+export const needsSetup = (user: { branchId: number | null; roles: readonly Role[] }): boolean =>
+  user.branchId === null || workRoleOf(user.roles) === null;
 
 /**
  * Accepts "jdoe", "ADB\jdoe" or "jdoe@adb.local" and returns the lower-case sAMAccountName,

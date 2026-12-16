@@ -23,21 +23,33 @@ const BADGE = { A: 'border-rose-200 bg-rose-100 text-rose-900', B: 'border-amber
 export default async function ApplicationsPage() {
   const user = await requireUser();
   const seesAll = hasRole(user.roles, ['ESG', 'ADMIN']);
+  const isSupervisor = hasRole(user.roles, ['SUPERVISOR']) && user.branchId !== null;
+  const seesOthers = seesAll || isSupervisor;
 
   // RMs see their own forms. The ESG Unit sees every submitted or referred form.
+  // A supervisor sees the submitted or referred forms from their own branch. Keep this in step with canView().
+  let scope = 'a.rm_user_id = ?';
+  let params = [user.id];
+  if (seesAll) {
+    scope = "a.status <> 'DRAFT' OR a.rm_user_id = ?";
+  } else if (isSupervisor) {
+    scope = "(a.status <> 'DRAFT' AND a.branch_id = ?) OR a.rm_user_id = ?";
+    params = [user.branchId!, user.id];
+  }
+
   const rows = await query<Row>(
     `SELECT a.id, a.reference_no, a.customer_name, a.status, a.category, a.updated_at, u.display_name AS rm_name
        FROM applications a JOIN users u ON u.id = a.rm_user_id
-      WHERE ${seesAll ? "a.status <> 'DRAFT' OR a.rm_user_id = ?" : 'a.rm_user_id = ?'}
+      WHERE ${scope}
       ORDER BY a.updated_at DESC
       LIMIT 200`,
-    [user.id],
+    params,
   );
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{seesAll ? 'Applications' : 'My applications'}</h1>
+        <h1 className="text-2xl font-bold">{seesOthers ? 'Applications' : 'My applications'}</h1>
         {hasRole(user.roles, ['RM']) && <NewApplicationButton />}
       </div>
 
@@ -61,7 +73,7 @@ export default async function ApplicationsPage() {
                   </div>
                   <p className="mt-2 text-sm text-slate-600">
                     {STATUS_LABEL[r.status]}
-                    {seesAll ? ` · ${r.rm_name}` : ''}
+                    {seesOthers ? ` · ${r.rm_name}` : ''}
                   </p>
                   <p className="text-xs text-slate-500">Updated {new Date(r.updated_at).toLocaleString('en-GB')}</p>
                 </Link>
@@ -75,7 +87,7 @@ export default async function ApplicationsPage() {
                 <tr>
                   <th className="px-4 py-2">Reference</th>
                   <th className="px-4 py-2">Customer</th>
-                  {seesAll && <th className="px-4 py-2">RM</th>}
+                  {seesOthers && <th className="px-4 py-2">RM</th>}
                   <th className="px-4 py-2">Status</th>
                   <th className="px-4 py-2">Category</th>
                   <th className="px-4 py-2">Last updated</th>
@@ -90,7 +102,7 @@ export default async function ApplicationsPage() {
                       </Link>
                     </td>
                     <td className="px-4 py-2">{r.customer_name ?? '—'}</td>
-                    {seesAll && <td className="px-4 py-2">{r.rm_name}</td>}
+                    {seesOthers && <td className="px-4 py-2">{r.rm_name}</td>}
                     <td className="px-4 py-2">{STATUS_LABEL[r.status]}</td>
                     <td className="px-4 py-2">
                       {r.category ? <span className={`rounded border px-2 py-0.5 text-xs font-semibold ${BADGE[r.category]}`}>{r.category}</span> : '—'}

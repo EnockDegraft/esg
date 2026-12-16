@@ -58,19 +58,19 @@ describe('work role and admin', () => {
 
 describe('needsSetup', () => {
   it('is true for a new user with no branch and no role', () => {
-    expect(needsSetup({ department: null, roles: [] })).toBe(true);
+    expect(needsSetup({ branchId: null, roles: [] })).toBe(true);
   });
 
   it('is true when only one of the two is set', () => {
-    expect(needsSetup({ department: 'Kumasi Branch', roles: [] })).toBe(true);
-    expect(needsSetup({ department: null, roles: ['RM'] })).toBe(true);
+    expect(needsSetup({ branchId: 5, roles: [] })).toBe(true);
+    expect(needsSetup({ branchId: null, roles: ['RM'] })).toBe(true);
   });
 
   it('is true for an admin added by another admin, who still has to pick a branch and role', () => {
-    expect(needsSetup({ department: null, roles: ['ADMIN'] })).toBe(true);
+    expect(needsSetup({ branchId: null, roles: ['ADMIN'] })).toBe(true);
   });
 
   it('is false once a branch and a work role are set', () => {
-    expect(needsSetup({ department: 'Kumasi Branch', roles: ['RM'] })).toBe(false);
+    expect(needsSetup({ branchId: 5, roles: ['RM'] })).toBe(false);
   });
 });
