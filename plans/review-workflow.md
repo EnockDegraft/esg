@@ -1,0 +1,100 @@
+# Review workflow plan: RM → Supervisor → ESG
+
+Status: **plan only, nothing built yet.** Each phase is built, tested and confirmed before the next one starts.
+Items marked **(open)** need a decision before the phase that uses them.
+
+## What exists today
+
+- An application is `DRAFT`, `SUBMITTED` or `REFERRED` (exclusion list).
+- The RM submits. The server re-runs the rules, records the category, and emails the ESG Unit a PDF.
+- `applications.category` is the rules engine's category. Nothing lets anyone change it.
+- Section 8 already stores `supervisor_name` and `supervisor_business_unit`.
+- A supervisor can already view (read-only) non-draft applications from their own branch.
+- There is no place to store comments, sign-offs, send-backs or an ESG decision.
+
+## The flow
+
+```
+RM completes form ── picks a supervisor from their branch
+   │  Submit to supervisor
+   ▼
+WITH_SUPERVISOR ── supervisor comments, signs ──► Submit to ESG
+   │  ▲                                              ▼
+   │  └──── send back to RM (any time) ◄──── WITH_ESG ── ESG reviews, may change the category
+   │                                                  │
+   │            exclusion-list referral goes ─────────┤  (straight to ESG, skips the supervisor)
+   │            straight here                         ▼
+   │                                              COMPLETED
+   └─ send back ◄── ESG may send a completed application back to the RM and/or supervisor
+```
+
+What ESG must write depends on the **final** category (the one ESG settles on, not only the rules engine's).
+The RM and supervisor are the audience, not the customer. No customer is involved in this app.
+
+| Final category | ESG comment | ESG also writes |
+|---|---|---|
+| A | Required | A response to the RM and supervisor, and the next step |
+| B | Required | The next step. The RM and supervisor are told by email and in their inbox |
+| C | Optional | Nothing more |
+
+## Decisions made
+
+1. **Send back.** Anyone in the chain can send an application back, always with a comment:
+   the supervisor to the RM, ESG to the RM and/or the supervisor. ESG can also send back one it has
+   already completed. A sent-back application is edited or re-signed by its owner and submitted again.
+2. **Exclusion-list referrals** go straight to ESG, as today. No supervisor step.
+3. **Supervisor.** The RM picks one from the supervisors in their own branch when submitting.
+   Only the chosen supervisor can comment, sign and submit. Other supervisors in the branch can view.
+4. **Signing.** A tick box. The signed field shows **"Name - Signed"** with the date and time.
+5. **No customer.** Everything ESG writes is for the RM and supervisor.
+6. **Notifications.** Email **and** an in-app inbox (unread count in the header, list page, opens the application).
+
+## Open
+
+- **Category change reason.** The plan assumes ESG must give a reason when it changes the category.
+  Confirm, or say it should be optional.
+
+## Data changes (migration 005 onwards)
+
+- `applications.status` becomes `DRAFT, WITH_SUPERVISOR, WITH_ESG, COMPLETED, REFERRED`.
+  Existing `SUBMITTED` rows become `WITH_ESG`, because they were already emailed to ESG.
+  A send-back moves the status back (to `DRAFT` for the RM, or `WITH_SUPERVISOR`), so no extra status is needed.
+- `applications.supervisor_user_id`: the supervisor the RM picked.
+- `applications.category` stays as the **rules engine's recommendation**.
+  New `applications.approved_category` holds the ESG-approved category. It is empty until ESG decides.
+  Everyone sees `approved_category` once it exists, and the recommendation before that.
+- New table `application_reviews`, one row per sign-off, send-back or decision:
+  `application_id`, `stage` (SUPERVISOR or ESG), `action` (SIGNED, SENT_BACK, COMPLETED), `user_id`, `comment`,
+  `signed_at`, plus for ESG `approved_category`, `category_change_reason`, `response`, `next_step`.
+- New table `notifications`: `user_id`, `application_id`, `message`, `read_at`, `created_at`.
+- Every step is written to the existing `audit_log`. Emails use the existing `email_outbox`.
+
+## Phases
+
+Each phase ends with typecheck, tests, build and a local commit. I push only when you say "push".
+
+1. **RM submits to supervisor, and the inbox.** New statuses and migration. The RM picks a supervisor and
+   submits. The form locks, the supervisor gets an email and an inbox item. The inbox (header count and list
+   page) is built here because every later step uses it. This phase no longer emails ESG on submit
+   (except exclusion-list referrals, which still go straight to ESG).
+2. **Supervisor review.** The supervisor opens it, adds a comment, signs ("Name - Signed") and submits to ESG
+   (sends the existing ESG email and PDF), or sends it back to the RM with a comment.
+   The comment and signature show on the application and in the PDF.
+3. **ESG review.** ESG sees `WITH_ESG` applications and can change the category with a reason. The form follows
+   the table above, and ESG can complete the application or send it back to the RM and/or supervisor.
+   Category B and the Category A response notify the RM and supervisor by email and inbox.
+4. **What RM and supervisor see.** The approved category, ESG comments, next step and a short history
+   (who did what, when) on the application page. Lists get a status column and filter.
+5. **Clean-up.** PDF and email wording, audit entries, tests for every status change and who may do it,
+   README update.
+
+## Who may do what
+
+| Action | Who | When |
+|---|---|---|
+| Edit the form, pick a supervisor, submit | The RM who owns it | `DRAFT` |
+| Comment, sign, submit to ESG, send back to RM | The supervisor the RM picked | `WITH_SUPERVISOR` |
+| Comment, change category, complete, send back | ESG | `WITH_ESG` (send back also from `COMPLETED`) |
+| View | RM (own), supervisors (own branch), ESG and admin (all) | Not drafts, except the owner |
+
+The server checks the role, the branch and the current status on every change. Nothing is trusted from the browser.

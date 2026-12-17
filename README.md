@@ -20,7 +20,7 @@ Built with Next.js, React, TypeScript and MySQL.
 
 ## Review workflow (planned)
 
-The plan for RM → Supervisor → ESG review is in [docs/review-workflow-plan.md](docs/review-workflow-plan.md). It is built one phase at a time.
+The plan for RM → Supervisor → ESG review is in [plans/review-workflow.md](plans/review-workflow.md). It is built one phase at a time.
 
 ## Email
 
