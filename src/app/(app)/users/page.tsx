@@ -32,6 +32,8 @@ export default async function UsersPage() {
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-2">Name</th>
+              <th className="px-4 py-2">Username </th>
+              <th className="px-4 py-2">Email</th>
               <th className="px-4 py-2">Branch or department</th>
               <th className="px-4 py-2">Role</th>
               <th className="px-4 py-2">Status</th>
@@ -53,11 +55,9 @@ export default async function UsersPage() {
                         </span>
                       )}
                     </p>
-                    <p className="text-xs text-slate-500">
-                      {u.username}
-                      {u.email ? ` · ${u.email}` : ''}
-                    </p>
                   </td>
+                  <td className="px-4 py-2">{u.username}</td>
+                  <td className="px-4 py-2">{u.email ?? <span className="text-slate-400">Not set</span>}</td>
                   <td className="px-4 py-2">{u.branchName ?? <span className="text-slate-400">Not set</span>}</td>
                   <td className="px-4 py-2">{workRole ? ROLE_LABELS[workRole] : <span className="text-slate-400">Not set</span>}</td>
                   <td className="px-4 py-2">
