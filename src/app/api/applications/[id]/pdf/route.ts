@@ -3,6 +3,7 @@ import { getApplication } from '@/server/applications';
 import { listAttachments } from '@/server/attachments';
 import { apiUser } from '@/server/auth/current-user';
 import { renderApplicationPdf } from '@/server/pdf';
+import { listReviews } from '@/server/reviews';
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -14,7 +15,7 @@ export async function GET(_req: Request, { params }: Context) {
   const app = /^\d{1,18}$/.test(raw) ? await getApplication(Number(raw), auth.user) : null;
   if (!app) return NextResponse.json({ error: 'Application not found.' }, { status: 404 });
 
-  const pdf = await renderApplicationPdf(app, await listAttachments(app.id));
+  const pdf = await renderApplicationPdf(app, await listAttachments(app.id), await listReviews(app.id));
   return new NextResponse(new Uint8Array(pdf), {
     headers: {
       'Content-Type': 'application/pdf',

@@ -18,6 +18,8 @@ export interface ApplicationView {
   referenceNo: string;
   status: ApplicationStatus;
   rmUserId: number;
+  /** The supervisor the RM picked on submit. */
+  supervisorUserId: number | null;
   rmName: string;
   formVersion: number;
   rowVersion: number;
@@ -47,7 +49,7 @@ export interface OfficialResult {
 /** A refusal the route handler turns into an HTTP status. */
 export class ApplicationError extends Error {
   constructor(
-    readonly status: 400 | 404 | 409 | 500,
+    readonly status: 400 | 403 | 404 | 409 | 500,
     message: string,
     /** Required fields still blank, when that is the reason. */
     readonly missing: string[] = [],
@@ -129,6 +131,7 @@ function toView(row: Row, viewer: SessionUser | null, extra: Pick<ApplicationVie
     referenceNo: row.reference_no,
     status: row.status,
     rmUserId: row.rm_user_id,
+    supervisorUserId: row.supervisor_user_id === null ? null : Number(row.supervisor_user_id),
     rmName: row.rm_name,
     formVersion: row.form_version,
     rowVersion: row.row_version,

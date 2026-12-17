@@ -68,6 +68,8 @@ export interface ApplicationFormProps {
   status: ApplicationStatus;
   /** Supervisors in the RM's branch to choose from. Empty unless the RM can still edit. */
   supervisors: { id: number; displayName: string }[];
+  /** The supervisor chosen last time, when the application was sent back. */
+  supervisorUserId: number | null;
   /** ISO date-time, set once submitted or referred. */
   submittedAt: string | null;
   /** ISO date-time the RM attested, set on submit. */
@@ -108,7 +110,9 @@ export function ApplicationForm(props: ApplicationFormProps) {
   const addAttachment = (a: AttachmentInfo) => setAttachments((prev) => [...prev, a]);
   const removeAttachment = (attId: number) => setAttachments((prev) => prev.filter((a) => a.id !== attId));
   const [attested, setAttested] = useState(props.rmAttestedAt !== null);
-  const [supervisorId, setSupervisorId] = useState<number | null>(props.supervisors.length === 1 ? props.supervisors[0]!.id : null);
+  const [supervisorId, setSupervisorId] = useState<number | null>(
+    props.supervisors.find((s) => s.id === props.supervisorUserId)?.id ?? (props.supervisors.length === 1 ? props.supervisors[0]!.id : null),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [cancelling, setCancelling] = useState(false);

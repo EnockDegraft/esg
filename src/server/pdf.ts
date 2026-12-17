@@ -4,7 +4,9 @@ import { engineInput } from '@/applications/answers';
 import type { AttachmentInfo } from '@/applications/attachments';
 import { ATTESTATION_TEXT, buildSummary, formatDateTime } from '@/applications/summary';
 import { currentEngine, evaluate } from '@/rules-engine';
+import { signedLabel } from '@/applications/review';
 import type { ApplicationStatus, ApplicationView } from './applications';
+import type { ReviewEntry } from './reviews';
 
 /** Characters the built-in Helvetica (WinAnsi) can draw; anything else becomes "?" rather than garbage. */
 const WIN_ANSI_EXTRA = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
@@ -34,7 +36,7 @@ const RULE_TEXT = new Map<string, string>([
  * The application as a PDF summary for the ESG Unit. A submitted application cannot change, so the
  * PDF can be rebuilt at any time; it shows the category and rules the server recorded.
  */
-export async function renderApplicationPdf(app: ApplicationView, attachments: readonly AttachmentInfo[]): Promise<Buffer> {
+export async function renderApplicationPdf(app: ApplicationView, attachments: readonly AttachmentInfo[], reviews: readonly ReviewEntry[] = []): Promise<Buffer> {
   const result = evaluate(currentEngine, engineInput(app.fields, app.answers));
   const category = app.official ? app.official.category : result.category;
   const fired = app.official ? app.official.firedRules : result.firedRules;
@@ -105,6 +107,15 @@ export async function renderApplicationPdf(app: ApplicationView, attachments: re
   heading('Rules applied');
   if (fired.length === 0) doc.font('Helvetica').fontSize(10).text('No Category B trigger.');
   for (const f of fired) doc.font('Helvetica').fontSize(9.5).text(safe(`• ${RULE_TEXT.get(f.id) ?? f.id}`), { width });
+  if (reviews.length > 0) {
+    heading('Review history');
+    for (const r of reviews) {
+      const what = r.action === 'SIGNED' ? signedLabel(r.userName) : r.action === 'SENT_BACK' ? `${r.userName} - Sent back` : `${r.userName} - Completed`;
+      doc.font('Helvetica-Bold').fontSize(10).text(safe(`${what}  ·  ${formatDateTime(r.createdAt)}`), { width });
+      if (r.comment) doc.font('Helvetica').fontSize(10).text(safe(r.comment), { width });
+      doc.moveDown(0.35);
+    }
+  }
   if (app.status !== 'DRAFT' && !result.blocked) {
     doc.moveDown(0.6).font('Helvetica-Oblique').fontSize(9).fillColor(grey).text(safe(`Attestation: ${ATTESTATION_TEXT}`), { width });
   }

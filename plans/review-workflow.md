@@ -1,6 +1,6 @@
 # Review workflow plan: RM → Supervisor → ESG
 
-Status: **phase 1 built.** Phases 2 to 5 are not started. Each phase is built, tested and confirmed before the next one starts.
+Status: **phases 1 and 2 built.** Phases 3 to 5 are not started. Each phase is built, tested and confirmed before the next one starts.
 Items marked **(open)** need a decision before the phase that uses them.
 
 ## What exists today
@@ -74,7 +74,7 @@ Each phase ends with typecheck, tests, build and a local commit. I push only whe
    submits. The form locks, the supervisor gets an email and an inbox item. The inbox (header count and list
    page) is built here because every later step uses it. This phase no longer emails ESG on submit
    (except exclusion-list referrals, which still go straight to ESG).
-2. **Supervisor review.** The supervisor opens it, adds a comment, signs ("Name - Signed") and submits to ESG
+2. **Supervisor review. (Built, migration 006.)** The supervisor opens it, adds a comment, signs ("Name - Signed") and submits to ESG
    (sends the existing ESG email and PDF), or sends it back to the RM with a comment.
    The comment and signature show on the application and in the PDF.
 3. **ESG review.** ESG sees `WITH_ESG` applications and can change the category with a reason. The form follows
@@ -91,7 +91,19 @@ Each phase ends with typecheck, tests, build and a local commit. I push only whe
   The server fills in the supervisor's name and branch on submit.
 - ESG does not see an application until the supervisor has sent it on. Admins and the picked supervisor see it at once.
 - Demo supervisors: `supervisor2.test` (ABEKA LAPAZ, for `rm.test`) and `supervisor3.test` (KUMASI ADUM, for `rm2.test`).
-- Until phase 2 is built, a supervisor can see an application but cannot yet comment, sign or send it on.
+
+## Phase 2 notes
+
+- The picked supervisor sees a "Supervisor review" panel on the application: a required comment, a tick box, and a
+  read-only **Signed** field that shows "Name - Signed" once ticked. Two buttons: **Sign and send to ESG Unit**
+  (comment and signature required) and **Send back to RM** (comment required).
+- Sending on: status `WITH_ESG`; the ESG Unit gets the email with the PDF and an inbox message; the RM is told.
+- Sending back: status `DRAFT`, so the RM can edit again. The RM gets an email and an inbox message, and sees the
+  supervisor's comment at the top of the application. The supervisor picked last time is preselected on resubmit.
+- Every step is recorded in `application_reviews` and `audit_log`. The history shows on the application, and in the PDF.
+- Only the supervisor the RM picked can act. Other supervisors in the branch can view only.
+- Once sent back, the application is the RM's draft again, so the supervisor can no longer open it until it is resubmitted.
+  Their comment stays in the history.
 
 ## Who may do what
 

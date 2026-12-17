@@ -3,7 +3,7 @@ import { engineInput } from '@/applications/answers';
 import { type DraftFields, FIELD_COLUMNS } from '@/applications/fields';
 import { currentEngine, evaluate } from '@/rules-engine';
 import type { ApplicationView } from './applications';
-import { composeEsgEmail, composeSupervisorEmail } from './mail';
+import { composeEsgEmail, composeSendBackEmail, composeSupervisorEmail } from './mail';
 
 const blank = Object.fromEntries(Object.keys(FIELD_COLUMNS).map((k) => [k, null])) as DraftFields;
 
@@ -12,6 +12,7 @@ const app = (fields: Partial<DraftFields>, answers: Record<string, string> = { e
   referenceNo: 'ESRM-2026-000007',
   status: 'WITH_SUPERVISOR',
   rmUserId: 1,
+  supervisorUserId: 2,
   rmName: 'Test RM',
   formVersion: 1,
   rowVersion: 3,
@@ -57,6 +58,18 @@ describe('composeSupervisorEmail', () => {
     expect(subject).not.toMatch(/[\r\n]/);
     expect(html).toContain('Dear Ama &lt;Mensah&gt;');
     expect(html).toContain('Acme &lt;b&gt;Ltd&lt;/b&gt;');
+    expect(html).toContain('https://esrm.example/applications/7');
+  });
+});
+
+describe('composeSendBackEmail', () => {
+  it('shows the supervisor’s comment to the RM, escaped, with a link to the application', () => {
+    const a = app({ customerName: 'Acme', sector: 'SERVICES' });
+    const { subject, html } = composeSendBackEmail(a, 'Kofi <Boateng>', 'Fix <b>section 4</b>', 'https://esrm.example');
+    expect(subject).toBe('ESRM ESRM-2026-000007: sent back to you – Acme');
+    expect(html).toContain('Kofi &lt;Boateng&gt;');
+    expect(html).toContain('Fix &lt;b&gt;section 4&lt;/b&gt;');
+    expect(html).not.toContain('<b>section 4</b>');
     expect(html).toContain('https://esrm.example/applications/7');
   });
 });

@@ -12,6 +12,7 @@ import { listAttachments } from './attachments';
 import { execute, query, transaction } from './db';
 import { env } from './env';
 import { renderApplicationPdf } from './pdf';
+import { listReviews } from './reviews';
 
 const MAX_ATTEMPTS = 8;
 /** Minutes to wait before retry n (1-based). */
@@ -26,7 +27,7 @@ const RULE_TEXT = new Map<string, string>([
   [currentEngine.ruleSet.categoryA.id, currentEngine.ruleSet.categoryA.description ?? 'Category A'],
 ]);
 
-export type MailKind = 'SUBMITTED' | 'REFERRED' | 'SUPERVISOR_REVIEW';
+export type MailKind = 'SUBMITTED' | 'REFERRED' | 'SUPERVISOR_REVIEW' | 'SENT_BACK';
 
 /** Subject and HTML body for the ESG Unit. Values typed by RMs are escaped. */
 export function composeEsgEmail(app: ApplicationView, result: EvaluationResult, kind: 'SUBMITTED' | 'REFERRED', attachments: readonly AttachmentInfo[], appUrl: string) {
@@ -115,6 +116,27 @@ export async function enqueueSupervisorEmail(
   );
 }
 
+/** Subject and HTML body telling the RM that the supervisor sent an application back. Typed text is escaped. */
+export function composeSendBackEmail(app: ApplicationView, byName: string, comment: string, appUrl: string) {
+  const customer = app.fields.customerName ?? 'Unnamed customer';
+  const subject = oneLine(`ESRM ${app.referenceNo}: sent back to you – ${customer}`).slice(0, 300);
+  const link = `${appUrl.replace(/\/$/, '')}/applications/${app.id}`;
+  const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a">
+<p>Dear ${esc(app.rmName)},</p>
+<p>${esc(byName)} has sent <strong>${esc(app.referenceNo)}</strong> (${esc(customer)}) back to you with this comment:</p>
+<blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid #94a3b8;white-space:pre-wrap">${esc(comment)}</blockquote>
+<p><a href="${esc(link)}">Open the application</a> (sign-in required), make the changes and submit it again.</p>
+</body></html>`;
+  return { subject, html };
+}
+
+/** Queues the send-back email inside the same transaction. No address on file: the inbox message still reaches them. */
+export async function enqueueSendBackEmail(conn: PoolConnection, app: ApplicationView, rmEmail: string | null, byName: string, comment: string): Promise<void> {
+  if (!rmEmail) return;
+  const { subject, html } = composeSendBackEmail(app, byName, comment, env().APP_URL);
+  await execute(`INSERT INTO email_outbox (application_id, kind, recipients, subject, body_html) VALUES (?, 'SENT_BACK', ?, ?, ?)`, [app.id, JSON.stringify([rmEmail]), subject, html], conn);
+}
+
 interface OutboxRow {
   id: number;
   application_id: number;
@@ -171,7 +193,7 @@ export async function deliverDueEmails(limit = 10): Promise<{ sent: number; fail
       if (!preview && recipients.length === 0) throw new Error('No recipients configured (ESG_UNIT_EMAILS for the ESG Unit)');
       const app = await getApplicationForSystem(r.application_id);
       if (!app) throw new Error(`Application ${r.application_id} not found`);
-      const pdf = await renderApplicationPdf(app, await listAttachments(app.id));
+      const pdf = await renderApplicationPdf(app, await listAttachments(app.id), await listReviews(app.id));
       const info = await t.sendMail({
         from: env().MAIL_FROM,
         to: recipients.length ? recipients : 'esg-unit@preview.invalid',
