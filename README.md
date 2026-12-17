@@ -18,6 +18,10 @@ Built with Next.js, React, TypeScript and MySQL.
 - Admins are never chosen by the user. An admin adds another admin by AD username on the Users page, where admins can also change a user's branch or role and disable or enable accounts. A disabled user loses access on their next request.
 - To create the first admin, insert it once: `INSERT INTO users (ad_username, display_name, roles) VALUES ('your.ad.username', 'your.ad.username', '["ADMIN"]');`. In dev mode `admin.test` is already an admin.
 
+## Review workflow (planned)
+
+The plan for RM → Supervisor → ESG review is in [docs/review-workflow-plan.md](docs/review-workflow-plan.md). It is built one phase at a time.
+
 ## Email
 
 Each submission and exclusion referral is emailed to `ESG_UNIT_EMAILS` with a PDF of the form. Set the `SMTP_*` and `MAIL_FROM` settings for real sending (required in production). Without `SMTP_HOST`, in development, emails are written to `storage/mail-preview/` instead. Run `npm run mail:send` every few minutes (cron or Task Scheduler) to retry any that failed.
