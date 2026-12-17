@@ -2,12 +2,12 @@ import 'server-only';
 import { audit } from './audit';
 import type { SessionUser } from './auth/session';
 import { execute, query, transaction } from './db';
-import { ApplicationError } from './applications';
+import { type ApplicationStatus, ApplicationError } from './applications';
 import { removeApplicationFiles } from './attachments';
 
 interface DraftRow {
   reference_no: string;
-  status: 'DRAFT' | 'SUBMITTED' | 'REFERRED';
+  status: ApplicationStatus;
 }
 
 /**

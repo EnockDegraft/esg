@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireUser } from '@/server/auth/current-user';
 import { hasRole } from '@/server/auth/roles';
+import type { ApplicationStatus } from '@/server/applications';
 import { query } from '@/server/db';
 import { NewApplicationButton } from './NewApplicationButton';
 
@@ -11,30 +12,40 @@ interface Row {
   id: number;
   reference_no: string;
   customer_name: string | null;
-  status: 'DRAFT' | 'SUBMITTED' | 'REFERRED';
+  status: ApplicationStatus;
   category: 'A' | 'B' | 'C' | null;
   updated_at: Date;
   rm_name: string;
 }
 
-const STATUS_LABEL = { DRAFT: 'Draft', SUBMITTED: 'Submitted', REFERRED: 'Referred to ESG Unit' };
+const STATUS_LABEL: Record<ApplicationStatus, string> = {
+  DRAFT: 'Draft',
+  WITH_SUPERVISOR: 'With supervisor',
+  WITH_ESG: 'With ESG Unit',
+  COMPLETED: 'Completed',
+  REFERRED: 'Referred to ESG Unit',
+};
 const BADGE = { A: 'border-rose-200 bg-rose-100 text-rose-900', B: 'border-amber-200 bg-amber-100 text-amber-900', C: 'border-green-200 bg-green-100 text-green-900' };
 
 export default async function ApplicationsPage() {
   const user = await requireUser();
-  const seesAll = hasRole(user.roles, ['ESG', 'ADMIN']);
+  const isAdmin = hasRole(user.roles, ['ADMIN']);
+  const isEsg = hasRole(user.roles, ['ESG']);
   const isSupervisor = hasRole(user.roles, ['SUPERVISOR']) && user.branchId !== null;
-  const seesOthers = seesAll || isSupervisor;
+  const seesOthers = isAdmin || isEsg || isSupervisor;
 
-  // RMs see their own forms. The ESG Unit sees every submitted or referred form.
-  // A supervisor sees the submitted or referred forms from their own branch. Keep this in step with canView().
+  // RMs see their own forms. Admins see every submitted form. The ESG Unit sees the ones that have reached it.
+  // A supervisor sees the submitted ones from their own branch, and any the RM picked them for.
+  // Keep this in step with canView().
   let scope = 'a.rm_user_id = ?';
   let params = [user.id];
-  if (seesAll) {
+  if (isAdmin) {
     scope = "a.status <> 'DRAFT' OR a.rm_user_id = ?";
+  } else if (isEsg) {
+    scope = "a.status IN ('WITH_ESG', 'COMPLETED', 'REFERRED') OR a.rm_user_id = ?";
   } else if (isSupervisor) {
-    scope = "(a.status <> 'DRAFT' AND a.branch_id = ?) OR a.rm_user_id = ?";
-    params = [user.branchId!, user.id];
+    scope = "(a.status <> 'DRAFT' AND (a.branch_id = ? OR a.supervisor_user_id = ?)) OR a.rm_user_id = ?";
+    params = [user.branchId!, user.id, user.id];
   }
 
   const rows = await query<Row>(

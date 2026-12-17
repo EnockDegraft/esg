@@ -115,3 +115,25 @@ export async function addAdmin(username: string): Promise<number> {
   ]);
   return result.insertId;
 }
+
+export interface SupervisorOption {
+  id: number;
+  displayName: string;
+  email: string | null;
+}
+
+/** Active supervisors in a branch: the people an RM of that branch can submit to. */
+export async function listSupervisors(branchId: number): Promise<SupervisorOption[]> {
+  const rows = await query<{ id: number; display_name: string; email: string | null }>(
+    `SELECT id, display_name, email FROM users
+      WHERE active = 1 AND branch_id = ? AND JSON_CONTAINS(roles, '"SUPERVISOR"') ORDER BY display_name`,
+    [branchId],
+  );
+  return rows.map((r) => ({ id: Number(r.id), displayName: r.display_name, email: r.email }));
+}
+
+/** Ids of the active users who have a role, for example everyone in the ESG Unit. */
+export async function listUserIdsWithRole(role: Role): Promise<number[]> {
+  const rows = await query<{ id: number }>('SELECT id FROM users WHERE active = 1 AND JSON_CONTAINS(roles, JSON_QUOTE(?))', [role]);
+  return rows.map((r) => Number(r.id));
+}

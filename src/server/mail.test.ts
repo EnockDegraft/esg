@@ -3,14 +3,14 @@ import { engineInput } from '@/applications/answers';
 import { type DraftFields, FIELD_COLUMNS } from '@/applications/fields';
 import { currentEngine, evaluate } from '@/rules-engine';
 import type { ApplicationView } from './applications';
-import { composeEsgEmail } from './mail';
+import { composeEsgEmail, composeSupervisorEmail } from './mail';
 
 const blank = Object.fromEntries(Object.keys(FIELD_COLUMNS).map((k) => [k, null])) as DraftFields;
 
 const app = (fields: Partial<DraftFields>, answers: Record<string, string> = { exclusion_list: 'No' }): ApplicationView => ({
   id: 7,
   referenceNo: 'ESRM-2026-000007',
-  status: 'SUBMITTED',
+  status: 'WITH_SUPERVISOR',
   rmUserId: 1,
   rmName: 'Test RM',
   formVersion: 1,
@@ -45,5 +45,18 @@ describe('composeEsgEmail', () => {
     expect(subject).toBe('ESRM ESRM-2026-000007: Exclusion list referral – Acme');
     expect(html).toContain('on the E&amp;S Exclusion List');
     expect(html).toContain('http://localhost:3000/applications/7');
+  });
+});
+
+describe('composeSupervisorEmail', () => {
+  it('asks the supervisor to review, links to the application and escapes typed text', () => {
+    const a = app({ customerName: 'Acme <b>Ltd</b>\nBcc: x@evil', sector: 'SERVICES' });
+    const result = evaluate(currentEngine, engineInput(a.fields, a.answers));
+    const { subject, html } = composeSupervisorEmail(a, result, 'Ama <Mensah>', 'https://esrm.example/');
+    expect(subject).toMatch(/^ESRM ESRM-2026-000007: awaiting your review – Acme/);
+    expect(subject).not.toMatch(/[\r\n]/);
+    expect(html).toContain('Dear Ama &lt;Mensah&gt;');
+    expect(html).toContain('Acme &lt;b&gt;Ltd&lt;/b&gt;');
+    expect(html).toContain('https://esrm.example/applications/7');
   });
 });

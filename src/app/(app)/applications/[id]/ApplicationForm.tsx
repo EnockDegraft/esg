@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type AnswerValue, answersPatchSchema, commentsPatchSchema, previewResult } from '@/applications/answers';
 import { currentEngine } from '@/rules-engine';
+import type { ApplicationStatus } from '@/server/applications';
 import {
   BORROWER_TYPE_OPTIONS,
   type DraftField,
@@ -46,6 +47,14 @@ type SaveState =
  */
 type Key = string;
 
+const STATUS_BANNER: Record<ApplicationStatus, string> = {
+  DRAFT: '',
+  WITH_SUPERVISOR: 'With the supervisor for review',
+  WITH_ESG: 'With the ESG Unit',
+  COMPLETED: 'Completed by the ESG Unit',
+  REFERRED: 'Referred to the ESG Unit',
+};
+
 export interface ApplicationFormProps {
   id: number;
   referenceNo: string;
@@ -56,7 +65,9 @@ export interface ApplicationFormProps {
   initialComments: Record<string, string>;
   initialAttachments: AttachmentInfo[];
   initialPage: PageNo;
-  status: 'DRAFT' | 'SUBMITTED' | 'REFERRED';
+  status: ApplicationStatus;
+  /** Supervisors in the RM's branch to choose from. Empty unless the RM can still edit. */
+  supervisors: { id: number; displayName: string }[];
   /** ISO date-time, set once submitted or referred. */
   submittedAt: string | null;
   /** ISO date-time the RM attested, set on submit. */
@@ -97,6 +108,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
   const addAttachment = (a: AttachmentInfo) => setAttachments((prev) => [...prev, a]);
   const removeAttachment = (attId: number) => setAttachments((prev) => prev.filter((a) => a.id !== attId));
   const [attested, setAttested] = useState(props.rmAttestedAt !== null);
+  const [supervisorId, setSupervisorId] = useState<number | null>(props.supervisors.length === 1 ? props.supervisors[0]!.id : null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [cancelling, setCancelling] = useState(false);
@@ -239,7 +251,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
       const res = await fetch(`/api/applications/${id}/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rowVersion: rowVersion.current, attest: attested }),
+        body: JSON.stringify({ rowVersion: rowVersion.current, attest: attested, supervisorId: result.blocked ? null : supervisorId }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(body.error ?? 'Could not submit. Try again.');
@@ -308,6 +320,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
       ? [`${result.missing.length} unanswered ${result.missing.length === 1 ? 'question' : 'questions'} (listed at the top of the page)`]
       : []),
     ...(!result.blocked ? missingDocuments.map((doc) => `${doc.label} attachment`) : []),
+    ...(!result.blocked && supervisorId === null ? ['choose your supervisor'] : []),
     ...(!attested ? ['confirm the information is true and that the form cannot be edited after submission'] : []),
   ];
   const nextPage = visiblePages.find((p) => p.no > current);
@@ -392,8 +405,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
 
       {props.status !== 'DRAFT' && (
         <p className="mt-4 rounded border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-          {props.status === 'REFERRED' ? 'Referred to the ESG Unit' : 'Submitted'}
-          {props.submittedAt ? ` on ${new Date(props.submittedAt).toLocaleString('en-GB')}` : ''}.
+          {STATUS_BANNER[props.status]}
+          {props.submittedAt ? ` since ${new Date(props.submittedAt).toLocaleString('en-GB')}` : ''}.
         </p>
       )}
 
@@ -629,8 +642,44 @@ export function ApplicationForm(props: ApplicationFormProps) {
               </div>
             </dl>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <TextField {...field} name="supervisorName" label="Reviewed by: Name of Supervisor" row="103" />
-              <TextField {...field} name="supervisorBusinessUnit" label="Business Unit / Branch" row="103" />
+              {editable ? (
+                <div className="sm:col-span-2">
+                  <label htmlFor="supervisor" className="block text-sm font-medium">
+                    Submit to: Supervisor <span className="text-red-700">*</span>
+                  </label>
+                  {props.supervisors.length === 0 ? (
+                    <p className="mt-1 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                      No active supervisor is set up for your branch. Ask an admin to assign one.
+                    </p>
+                  ) : (
+                    <select
+                      id="supervisor"
+                      value={supervisorId ?? ''}
+                      disabled={readOnly}
+                      onChange={(e) => setSupervisorId(e.target.value ? Number(e.target.value) : null)}
+                      className="mt-1 min-h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm sm:max-w-md"
+                    >
+                      <option value="">Choose your supervisor</option>
+                      {props.supervisors.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.displayName}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="text-sm">
+                    <p className="text-slate-600">Reviewed by: Name of Supervisor</p>
+                    <p className="font-medium">{fields.supervisorName ?? '—'}</p>
+                  </div>
+                  <div className="text-sm">
+                    <p className="text-slate-600">Business Unit / Branch</p>
+                    <p className="font-medium">{fields.supervisorBusinessUnit ?? '—'}</p>
+                  </div>
+                </>
+              )}
             </div>
           </section>
         </>
@@ -671,7 +720,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
             ) : (
               <>
                 <button type="button" onClick={() => void submit()} disabled={submitting || readOnly} className={`${primaryButton} w-full sm:w-auto`}>
-                  {submitting ? 'Submitting…' : 'Submit'}
+                  {submitting ? 'Submitting…' : result.blocked ? 'Submit' : 'Submit to supervisor'}
                 </button>
                 {submitError && (
                   <p role="alert" className="text-sm text-red-700 sm:text-right">

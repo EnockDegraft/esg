@@ -26,10 +26,10 @@ const RULE_TEXT = new Map<string, string>([
   [currentEngine.ruleSet.categoryA.id, currentEngine.ruleSet.categoryA.description ?? 'Category A'],
 ]);
 
-export type MailKind = 'SUBMITTED' | 'REFERRED';
+export type MailKind = 'SUBMITTED' | 'REFERRED' | 'SUPERVISOR_REVIEW';
 
 /** Subject and HTML body for the ESG Unit. Values typed by RMs are escaped. */
-export function composeEsgEmail(app: ApplicationView, result: EvaluationResult, kind: MailKind, attachments: readonly AttachmentInfo[], appUrl: string) {
+export function composeEsgEmail(app: ApplicationView, result: EvaluationResult, kind: 'SUBMITTED' | 'REFERRED', attachments: readonly AttachmentInfo[], appUrl: string) {
   const customer = app.fields.customerName ?? 'Unnamed customer';
   const outcome = kind === 'REFERRED' ? 'Referred: business activity on the exclusion list' : `Category ${result.category}`;
   const subject = oneLine(`ESRM ${app.referenceNo}: ${kind === 'REFERRED' ? 'Exclusion list referral' : `Category ${result.category}`} – ${customer}`).slice(0, 300);
@@ -67,13 +67,50 @@ export async function enqueueEsgEmail(
   conn: PoolConnection,
   app: ApplicationView,
   result: EvaluationResult,
-  kind: MailKind,
+  kind: 'SUBMITTED' | 'REFERRED',
   attachments: readonly AttachmentInfo[],
 ): Promise<void> {
   const { subject, html } = composeEsgEmail(app, result, kind, attachments, env().APP_URL);
   await execute(
     `INSERT INTO email_outbox (application_id, kind, recipients, subject, body_html) VALUES (?, ?, ?, ?, ?)`,
     [app.id, kind, JSON.stringify(env().ESG_UNIT_EMAILS), subject, html],
+    conn,
+  );
+}
+
+/** Subject and HTML body asking a supervisor to review an application. Values typed by RMs are escaped. */
+export function composeSupervisorEmail(app: ApplicationView, result: EvaluationResult, supervisorName: string, appUrl: string) {
+  const customer = app.fields.customerName ?? 'Unnamed customer';
+  const subject = oneLine(`ESRM ${app.referenceNo}: awaiting your review – ${customer}`).slice(0, 300);
+  const link = `${appUrl.replace(/\/$/, '')}/applications/${app.id}`;
+  const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a">
+<p>Dear ${esc(supervisorName)},</p>
+<p>${esc(app.rmName)} has submitted an ESRM screening and categorization form for your review.</p>
+<table cellpadding="4" style="border-collapse:collapse">${[
+    ['Reference', app.referenceNo],
+    ['Customer', customer],
+    ['Recommended category', result.category ? `Category ${result.category}` : '—'],
+    ['Current facility amount', formatGhs(app.fields.currentFacilityAmount)],
+  ]
+    .map(([k, v]) => `<tr><td style="color:#475569;padding-right:12px">${esc(k!)}</td><td><strong>${esc(v!)}</strong></td></tr>`)
+    .join('')}</table>
+<p><a href="${esc(link)}">Open the application</a> (sign-in required). The full form is attached as a PDF.</p>
+</body></html>`;
+  return { subject, html };
+}
+
+/** Queues the supervisor's email inside the submit transaction. The supervisor's inbox message is added separately. */
+export async function enqueueSupervisorEmail(
+  conn: PoolConnection,
+  app: ApplicationView,
+  result: EvaluationResult,
+  supervisor: { displayName: string; email: string | null },
+): Promise<void> {
+  if (!supervisor.email) return; // No address on file: the inbox message still reaches them.
+  const { subject, html } = composeSupervisorEmail(app, result, supervisor.displayName, env().APP_URL);
+  await execute(
+    `INSERT INTO email_outbox (application_id, kind, recipients, subject, body_html) VALUES (?, 'SUPERVISOR_REVIEW', ?, ?, ?)`,
+    [app.id, JSON.stringify([supervisor.email]), subject, html],
     conn,
   );
 }
@@ -131,7 +168,7 @@ export async function deliverDueEmails(limit = 10): Promise<{ sent: number; fail
   for (const r of claimed) {
     try {
       const recipients = (typeof r.recipients === 'string' ? JSON.parse(r.recipients) : r.recipients) as string[];
-      if (!preview && recipients.length === 0) throw new Error('No ESG Unit recipients configured (ESG_UNIT_EMAILS)');
+      if (!preview && recipients.length === 0) throw new Error('No recipients configured (ESG_UNIT_EMAILS for the ESG Unit)');
       const app = await getApplicationForSystem(r.application_id);
       if (!app) throw new Error(`Application ${r.application_id} not found`);
       const pdf = await renderApplicationPdf(app, await listAttachments(app.id));

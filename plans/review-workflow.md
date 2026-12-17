@@ -1,6 +1,6 @@
 # Review workflow plan: RM → Supervisor → ESG
 
-Status: **plan only, nothing built yet.** Each phase is built, tested and confirmed before the next one starts.
+Status: **phase 1 built.** Phases 2 to 5 are not started. Each phase is built, tested and confirmed before the next one starts.
 Items marked **(open)** need a decision before the phase that uses them.
 
 ## What exists today
@@ -49,10 +49,7 @@ The RM and supervisor are the audience, not the customer. No customer is involve
 5. **No customer.** Everything ESG writes is for the RM and supervisor.
 6. **Notifications.** Email **and** an in-app inbox (unread count in the header, list page, opens the application).
 
-## Open
-
-- **Category change reason.** The plan assumes ESG must give a reason when it changes the category.
-  Confirm, or say it should be optional.
+7. **Category change reason.** ESG must give a reason when it changes the category. (Confirmed.)
 
 ## Data changes (migration 005 onwards)
 
@@ -73,7 +70,7 @@ The RM and supervisor are the audience, not the customer. No customer is involve
 
 Each phase ends with typecheck, tests, build and a local commit. I push only when you say "push".
 
-1. **RM submits to supervisor, and the inbox.** New statuses and migration. The RM picks a supervisor and
+1. **RM submits to supervisor, and the inbox. (Built, migration 005.)** New statuses and migration. The RM picks a supervisor and
    submits. The form locks, the supervisor gets an email and an inbox item. The inbox (header count and list
    page) is built here because every later step uses it. This phase no longer emails ESG on submit
    (except exclusion-list referrals, which still go straight to ESG).
@@ -87,6 +84,14 @@ Each phase ends with typecheck, tests, build and a local commit. I push only whe
    (who did what, when) on the application page. Lists get a status column and filter.
 5. **Clean-up.** PDF and email wording, audit entries, tests for every status change and who may do it,
    README update.
+
+## Phase 1 notes
+
+- Section 8 now has a supervisor picker (active supervisors in the RM's branch) instead of free-text fields.
+  The server fills in the supervisor's name and branch on submit.
+- ESG does not see an application until the supervisor has sent it on. Admins and the picked supervisor see it at once.
+- Demo supervisors: `supervisor2.test` (ABEKA LAPAZ, for `rm.test`) and `supervisor3.test` (KUMASI ADUM, for `rm2.test`).
+- Until phase 2 is built, a supervisor can see an application but cannot yet comment, sign or send it on.
 
 ## Who may do what
 

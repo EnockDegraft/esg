@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireUser } from '@/server/auth/current-user';
 import { ROLE_LABELS, hasRole } from '@/server/auth/roles';
+import { unreadCount } from '@/server/notifications';
 
 const NAV = [
   { href: '/applications', label: 'Applications' },
@@ -11,7 +12,9 @@ const NAV = [
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const roles = `${user.roles.map((r) => ROLE_LABELS[r]).join(', ')}${user.branchName ? ` · ${user.branchName}` : ''}`;
-  const nav = hasRole(user.roles, ['ADMIN']) ? [...NAV, { href: '/users', label: 'Users' }] : NAV;
+  const unread = await unreadCount(user.id);
+  const inbox = { href: '/inbox', label: unread > 0 ? `Inbox (${unread})` : 'Inbox' };
+  const nav = hasRole(user.roles, ['ADMIN']) ? [...NAV, inbox, { href: '/users', label: 'Users' }] : [...NAV, inbox];
 
   return (
     <div className="min-h-screen">

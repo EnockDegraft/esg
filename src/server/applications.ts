@@ -8,7 +8,10 @@ import type { SessionUser } from './auth/session';
 import { hasRole } from './auth/roles';
 import { execute, pool, query, transaction } from './db';
 
-export type ApplicationStatus = 'DRAFT' | 'SUBMITTED' | 'REFERRED';
+export type ApplicationStatus = 'DRAFT' | 'WITH_SUPERVISOR' | 'WITH_ESG' | 'COMPLETED' | 'REFERRED';
+
+/** The statuses the ESG Unit can see. An application is not theirs until the supervisor has sent it on. */
+const ESG_STATUSES: readonly ApplicationStatus[] = ['WITH_ESG', 'COMPLETED', 'REFERRED'];
 
 export interface ApplicationView {
   id: number;
@@ -68,6 +71,7 @@ type Row = Record<DraftField, unknown> & {
   reference_no: string;
   status: ApplicationStatus;
   rm_user_id: number;
+  supervisor_user_id: number | null;
   branch_id: number | null;
   rm_name: string;
   form_version: number;
@@ -138,14 +142,16 @@ function toView(row: Row, viewer: SessionUser | null, extra: Pick<ApplicationVie
 }
 
 /**
- * Who may see an application: its RM always. Once it is no longer a draft, also the ESG Unit and admins,
- * and a supervisor whose branch is the branch the application was started in. Nobody else can change it.
+ * Who may see an application: its RM always. Once it is no longer a draft, also admins, the ESG Unit
+ * (only once it has reached them), and a supervisor of the branch it was started in or the one the RM picked.
  */
-export function canView(row: Pick<Row, 'rm_user_id' | 'status' | 'branch_id'>, viewer: SessionUser): boolean {
+export function canView(row: Pick<Row, 'rm_user_id' | 'supervisor_user_id' | 'status' | 'branch_id'>, viewer: SessionUser): boolean {
   if (row.rm_user_id === viewer.id) return true;
   if (row.status === 'DRAFT') return false;
-  if (hasRole(viewer.roles, ['ESG', 'ADMIN'])) return true;
-  return hasRole(viewer.roles, ['SUPERVISOR']) && viewer.branchId !== null && row.branch_id === viewer.branchId;
+  if (hasRole(viewer.roles, ['ADMIN'])) return true;
+  if (hasRole(viewer.roles, ['ESG'])) return ESG_STATUSES.includes(row.status);
+  if (!hasRole(viewer.roles, ['SUPERVISOR'])) return false;
+  return row.supervisor_user_id === viewer.id || (viewer.branchId !== null && row.branch_id === viewer.branchId);
 }
 
 /**
@@ -194,7 +200,7 @@ export async function createDraft(user: SessionUser, ip: string | null): Promise
 
 async function load(id: number, viewer: SessionUser | null): Promise<ApplicationView | null> {
   const [row] = await query<Row>(
-    `SELECT a.id, a.reference_no, a.status, a.rm_user_id, a.branch_id, u.display_name AS rm_name, a.form_version, a.row_version, a.updated_at,
+    `SELECT a.id, a.reference_no, a.status, a.rm_user_id, a.supervisor_user_id, a.branch_id, u.display_name AS rm_name, a.form_version, a.row_version, a.updated_at,
             a.submitted_at, a.rm_attested_at, ${SELECT_FIELDS}
        FROM applications a JOIN users u ON u.id = a.rm_user_id
       WHERE a.id = ?`,

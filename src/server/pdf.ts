@@ -4,7 +4,7 @@ import { engineInput } from '@/applications/answers';
 import type { AttachmentInfo } from '@/applications/attachments';
 import { ATTESTATION_TEXT, buildSummary, formatDateTime } from '@/applications/summary';
 import { currentEngine, evaluate } from '@/rules-engine';
-import type { ApplicationView } from './applications';
+import type { ApplicationStatus, ApplicationView } from './applications';
 
 /** Characters the built-in Helvetica (WinAnsi) can draw; anything else becomes "?" rather than garbage. */
 const WIN_ANSI_EXTRA = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
@@ -17,7 +17,13 @@ function safe(text: string): string {
   return out;
 }
 
-const STATUS_TEXT = { DRAFT: 'Draft (not submitted)', SUBMITTED: 'Submitted', REFERRED: 'Referred to the ESG Unit (exclusion list)' } as const;
+const STATUS_TEXT: Record<ApplicationStatus, string> = {
+  DRAFT: 'Draft (not submitted)',
+  WITH_SUPERVISOR: 'With the supervisor for review',
+  WITH_ESG: 'With the ESG Unit',
+  COMPLETED: 'Completed by the ESG Unit',
+  REFERRED: 'Referred to the ESG Unit (exclusion list)',
+};
 const RULE_TEXT = new Map<string, string>([
   ...currentEngine.ruleSet.block.map((r) => [r.id, r.message] as [string, string]),
   ...currentEngine.ruleSet.triggersB.map((r) => [r.id, r.description ?? r.id] as [string, string]),

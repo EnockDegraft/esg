@@ -13,55 +13,72 @@ const viewer = (roles: Role[], branchId: number | null, id = 50): SessionUser =>
   roles,
 });
 
-// An application started by RM 10 in branch 1.
-const submitted = { rm_user_id: 10, status: 'SUBMITTED' as const, branch_id: 1 };
-const referred = { ...submitted, status: 'REFERRED' as const };
-const draft = { ...submitted, status: 'DRAFT' as const };
+// An application started by RM 10 in branch 1. The RM picked supervisor 20.
+const withSupervisor = { rm_user_id: 10, supervisor_user_id: 20, status: 'WITH_SUPERVISOR' as const, branch_id: 1 };
+const withEsg = { ...withSupervisor, status: 'WITH_ESG' as const };
+const completed = { ...withSupervisor, status: 'COMPLETED' as const };
+const referred = { ...withSupervisor, supervisor_user_id: null, status: 'REFERRED' as const };
+const draft = { ...withSupervisor, supervisor_user_id: null, status: 'DRAFT' as const };
 
 describe('canView: the RM', () => {
   it('always sees their own application, draft or not', () => {
     expect(canView(draft, viewer(['RM'], 1, 10))).toBe(true);
-    expect(canView(submitted, viewer(['RM'], 1, 10))).toBe(true);
+    expect(canView(withSupervisor, viewer(['RM'], 1, 10))).toBe(true);
   });
 
   it('does not see another RM’s application, even in the same branch', () => {
-    expect(canView(submitted, viewer(['RM'], 1, 11))).toBe(false);
+    expect(canView(withSupervisor, viewer(['RM'], 1, 11))).toBe(false);
   });
 });
 
-describe('canView: the ESG Unit and admins', () => {
-  it.each([['ESG'], ['ADMIN']] as const)('%s sees submitted and referred applications from any branch', (role) => {
-    expect(canView(submitted, viewer([role], 99))).toBe(true);
-    expect(canView(referred, viewer([role], null))).toBe(true);
+describe('canView: admins', () => {
+  it('see every application that is not a draft, from any branch', () => {
+    expect(canView(withSupervisor, viewer(['ADMIN'], 99))).toBe(true);
+    expect(canView(referred, viewer(['ADMIN'], null))).toBe(true);
+    expect(canView(draft, viewer(['ADMIN'], 1))).toBe(false);
+  });
+});
+
+describe('canView: the ESG Unit', () => {
+  it('sees an application once it has reached them, from any branch', () => {
+    expect(canView(withEsg, viewer(['ESG'], 99))).toBe(true);
+    expect(canView(completed, viewer(['ESG'], 99))).toBe(true);
+    expect(canView(referred, viewer(['ESG'], null))).toBe(true);
   });
 
-  it.each([['ESG'], ['ADMIN']] as const)('%s does not see a draft', (role) => {
-    expect(canView(draft, viewer([role], 1))).toBe(false);
+  it('does not see an application while it is still with the supervisor, or a draft', () => {
+    expect(canView(withSupervisor, viewer(['ESG'], 1))).toBe(false);
+    expect(canView(draft, viewer(['ESG'], 1))).toBe(false);
   });
 });
 
 describe('canView: a supervisor', () => {
-  it('sees submitted and referred applications from their own branch', () => {
-    expect(canView(submitted, viewer(['SUPERVISOR'], 1))).toBe(true);
+  it('sees non-draft applications from their own branch, at any stage', () => {
+    expect(canView(withSupervisor, viewer(['SUPERVISOR'], 1))).toBe(true);
+    expect(canView(withEsg, viewer(['SUPERVISOR'], 1))).toBe(true);
     expect(canView(referred, viewer(['SUPERVISOR'], 1))).toBe(true);
   });
 
-  it('does not see applications from another branch', () => {
-    expect(canView(submitted, viewer(['SUPERVISOR'], 2))).toBe(false);
+  it('sees the one the RM picked them for, even from another branch', () => {
+    expect(canView(withSupervisor, viewer(['SUPERVISOR'], 2, 20))).toBe(true);
+  });
+
+  it('does not see applications from another branch that were not sent to them', () => {
+    expect(canView(withSupervisor, viewer(['SUPERVISOR'], 2))).toBe(false);
   });
 
   it('does not see a draft from their own branch, because a draft is still the RM’s private work', () => {
     expect(canView(draft, viewer(['SUPERVISOR'], 1))).toBe(false);
   });
 
-  it('sees nothing when they have no branch, even if the application has none either', () => {
-    expect(canView(submitted, viewer(['SUPERVISOR'], null))).toBe(false);
-    expect(canView({ ...submitted, branch_id: null }, viewer(['SUPERVISOR'], null))).toBe(false);
+  it('sees nothing when they have no branch and were not picked', () => {
+    expect(canView(withSupervisor, viewer(['SUPERVISOR'], null))).toBe(false);
+    expect(canView({ ...withSupervisor, branch_id: null }, viewer(['SUPERVISOR'], null))).toBe(false);
   });
 });
 
 describe('canView: other roles', () => {
   it('a manager does not see other people’s applications, in the same branch or not', () => {
-    expect(canView(submitted, viewer(['MANAGEMENT'], 1))).toBe(false);
+    expect(canView(withSupervisor, viewer(['MANAGEMENT'], 1))).toBe(false);
   });
 });

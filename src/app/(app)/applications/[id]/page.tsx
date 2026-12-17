@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { getApplication } from '@/server/applications';
 import { listAttachments } from '@/server/attachments';
 import { requireUser } from '@/server/auth/current-user';
+import { listSupervisors } from '@/server/users';
 import { ApplicationForm } from './ApplicationForm';
 import { parsePage } from './pages';
 
@@ -32,6 +33,7 @@ export default async function ApplicationPage({ params, searchParams }: Props) {
       initialAttachments={await listAttachments(application.id)}
       initialPage={parsePage((await searchParams).page)}
       status={application.status}
+      supervisors={application.editable && user.branchId !== null ? await listSupervisors(user.branchId) : []}
       submittedAt={application.submittedAt ? application.submittedAt.toISOString() : null}
       rmAttestedAt={application.rmAttestedAt ? application.rmAttestedAt.toISOString() : null}
       official={application.official ? { ...application.official, computedAt: application.official.computedAt.toISOString() } : null}
