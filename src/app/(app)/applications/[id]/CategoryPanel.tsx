@@ -57,7 +57,7 @@ export function CategoryPanel({ result: live, official, missingByPage, go }: Pro
       ? 'Activities with minimal or no material adverse E&S risks and impacts. Sections 5.5, 5.6 and the preliminary E&S information do not apply.'
       : null
     : triggers.length > 0
-      ? 'A Category B trigger applies. Sections 5.5 and 5.6 decide between A and B.'
+      ? 'A "Category B" trigger applies. Sections 5.5 and 5.6 decide between A and B.'
       : 'Answer the screening questions to settle the category.';
 
   const totalMissing = missingByPage.reduce((n, m) => n + m.count, 0);

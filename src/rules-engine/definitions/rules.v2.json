@@ -11,7 +11,14 @@
     }
   ],
   "triggersB": [
-    { "id": "SECTOR", "description": "Row 11: any sector except Commerce and Finance or Services", "when": { "q": "sector", "notIn": ["COMMERCE_FINANCE", "SERVICES"] } },
+    { 
+      "id": "SECTOR", 
+      "description": "Row 11: any sector except Commerce and Finance or Services", 
+      "when": { 
+        "q": "sector", 
+        "notIn": ["COMMERCE_FINANCE", "SERVICES"] 
+      } 
+    },
     { "id": "HSE_OFFICER", "description": "Row 15: HSE officer named", "when": { "q": "hse_officer", "filled": true } },
     { "id": "PERMITS", "description": "Rows 29-38: any of the seven E&S permits ticked", "when": { "q": "regulatory_documents", "anyOf": ["EPA", "GSA", "FDA", "ESIA", "ESMP", "NPA", "FACTORY_SAFETY"] } },
     { "id": "REG_CHECKS", "description": "Rows 43-46: any 5.1 question answered Yes", "when": { "anyQ": ["q5_1_epa_permit", "q5_1_critical_sector", "q5_1_regulated_sector", "q5_1_history_of_issues"], "eq": "Yes" } },
