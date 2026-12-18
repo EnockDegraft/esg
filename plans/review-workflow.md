@@ -50,6 +50,8 @@ The RM and supervisor are the audience, not the customer. No customer is involve
 6. **Notifications.** Email **and** an in-app inbox (unread count in the header, list page, opens the application).
 
 7. **Category change reason.** ESG must give a reason when it changes the category. (Confirmed.)
+8. **No recall.** After submitting, the RM cannot pull an application back or edit it. Corrections happen only when
+   the supervisor or ESG sends it back. (Decided: send-back alone.)
 
 ## Data changes (migration 005 onwards)
 
