@@ -13,6 +13,7 @@ const app = (fields: Partial<DraftFields>, answers: Record<string, string> = { e
   status: 'WITH_SUPERVISOR',
   rmUserId: 1,
   supervisorUserId: 2,
+  approvedCategory: null,
   rmName: 'Test RM',
   formVersion: 1,
   rowVersion: 3,
@@ -65,7 +66,7 @@ describe('composeSupervisorEmail', () => {
 describe('composeSendBackEmail', () => {
   it('shows the supervisor’s comment to the RM, escaped, with a link to the application', () => {
     const a = app({ customerName: 'Acme', sector: 'SERVICES' });
-    const { subject, html } = composeSendBackEmail(a, 'Kofi <Boateng>', 'Fix <b>section 4</b>', 'https://esrm.example');
+    const { subject, html } = composeSendBackEmail(a, 'Ama', 'Kofi <Boateng>', 'Fix <b>section 4</b>', 'https://esrm.example');
     expect(subject).toBe('ESRM ESRM-2026-000007: sent back to you – Acme');
     expect(html).toContain('Kofi &lt;Boateng&gt;');
     expect(html).toContain('Fix &lt;b&gt;section 4&lt;/b&gt;');

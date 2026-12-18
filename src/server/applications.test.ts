@@ -14,11 +14,14 @@ const viewer = (roles: Role[], branchId: number | null, id = 50): SessionUser =>
 });
 
 // An application started by RM 10 in branch 1. The RM picked supervisor 20.
-const withSupervisor = { rm_user_id: 10, supervisor_user_id: 20, status: 'WITH_SUPERVISOR' as const, branch_id: 1 };
+const submittedAt = new Date('2026-12-01T10:00:00Z');
+const withSupervisor = { rm_user_id: 10, supervisor_user_id: 20, status: 'WITH_SUPERVISOR' as const, branch_id: 1, submitted_at: submittedAt };
 const withEsg = { ...withSupervisor, status: 'WITH_ESG' as const };
 const completed = { ...withSupervisor, status: 'COMPLETED' as const };
 const referred = { ...withSupervisor, supervisor_user_id: null, status: 'REFERRED' as const };
-const draft = { ...withSupervisor, supervisor_user_id: null, status: 'DRAFT' as const };
+const draft = { ...withSupervisor, supervisor_user_id: null, status: 'DRAFT' as const, submitted_at: null };
+// A draft the supervisor or ESG sent back: it was submitted before, so it has a submitted date.
+const sentBack = { ...withSupervisor, status: 'DRAFT' as const };
 
 describe('canView: the RM', () => {
   it('always sees their own application, draft or not', () => {
@@ -36,6 +39,7 @@ describe('canView: admins', () => {
     expect(canView(withSupervisor, viewer(['ADMIN'], 99))).toBe(true);
     expect(canView(referred, viewer(['ADMIN'], null))).toBe(true);
     expect(canView(draft, viewer(['ADMIN'], 1))).toBe(false);
+    expect(canView(sentBack, viewer(['ADMIN'], 1))).toBe(false);
   });
 });
 
@@ -69,6 +73,11 @@ describe('canView: a supervisor', () => {
 
   it('does not see a draft from their own branch, because a draft is still the RM’s private work', () => {
     expect(canView(draft, viewer(['SUPERVISOR'], 1))).toBe(false);
+  });
+
+  it('still sees a draft that was sent back, read-only, because they already reviewed it', () => {
+    expect(canView(sentBack, viewer(['SUPERVISOR'], 1))).toBe(true);
+    expect(canView(sentBack, viewer(['SUPERVISOR'], 2))).toBe(false);
   });
 
   it('sees nothing when they have no branch and were not picked', () => {

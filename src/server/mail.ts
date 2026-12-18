@@ -27,7 +27,7 @@ const RULE_TEXT = new Map<string, string>([
   [currentEngine.ruleSet.categoryA.id, currentEngine.ruleSet.categoryA.description ?? 'Category A'],
 ]);
 
-export type MailKind = 'SUBMITTED' | 'REFERRED' | 'SUPERVISOR_REVIEW' | 'SENT_BACK';
+export type MailKind = 'SUBMITTED' | 'REFERRED' | 'SUPERVISOR_REVIEW' | 'SENT_BACK' | 'ESG_DECISION';
 
 /** Subject and HTML body for the ESG Unit. Values typed by RMs are escaped. */
 export function composeEsgEmail(app: ApplicationView, result: EvaluationResult, kind: 'SUBMITTED' | 'REFERRED', attachments: readonly AttachmentInfo[], appUrl: string) {
@@ -116,25 +116,73 @@ export async function enqueueSupervisorEmail(
   );
 }
 
-/** Subject and HTML body telling the RM that the supervisor sent an application back. Typed text is escaped. */
-export function composeSendBackEmail(app: ApplicationView, byName: string, comment: string, appUrl: string) {
+/** Subject and HTML body telling someone an application was sent back to them (or to them and others). Typed text is escaped. */
+export function composeSendBackEmail(app: ApplicationView, toName: string, byName: string, comment: string, appUrl: string) {
   const customer = app.fields.customerName ?? 'Unnamed customer';
   const subject = oneLine(`ESRM ${app.referenceNo}: sent back to you – ${customer}`).slice(0, 300);
   const link = `${appUrl.replace(/\/$/, '')}/applications/${app.id}`;
   const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a">
-<p>Dear ${esc(app.rmName)},</p>
-<p>${esc(byName)} has sent <strong>${esc(app.referenceNo)}</strong> (${esc(customer)}) back to you with this comment:</p>
+<p>Dear ${esc(toName)},</p>
+<p>${esc(byName)} has sent <strong>${esc(app.referenceNo)}</strong> (${esc(customer)}) back with this comment:</p>
 <blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid #94a3b8;white-space:pre-wrap">${esc(comment)}</blockquote>
-<p><a href="${esc(link)}">Open the application</a> (sign-in required), make the changes and submit it again.</p>
+<p><a href="${esc(link)}">Open the application</a> (sign-in required), see what needs to change and take it from there.</p>
 </body></html>`;
   return { subject, html };
 }
 
 /** Queues the send-back email inside the same transaction. No address on file: the inbox message still reaches them. */
-export async function enqueueSendBackEmail(conn: PoolConnection, app: ApplicationView, rmEmail: string | null, byName: string, comment: string): Promise<void> {
-  if (!rmEmail) return;
-  const { subject, html } = composeSendBackEmail(app, byName, comment, env().APP_URL);
-  await execute(`INSERT INTO email_outbox (application_id, kind, recipients, subject, body_html) VALUES (?, 'SENT_BACK', ?, ?, ?)`, [app.id, JSON.stringify([rmEmail]), subject, html], conn);
+export async function enqueueSendBackEmail(
+  conn: PoolConnection,
+  app: ApplicationView,
+  to: { displayName: string; email: string | null },
+  byName: string,
+  comment: string,
+): Promise<void> {
+  if (!to.email) return;
+  const { subject, html } = composeSendBackEmail(app, to.displayName, byName, comment, env().APP_URL);
+  await execute(`INSERT INTO email_outbox (application_id, kind, recipients, subject, body_html) VALUES (?, 'SENT_BACK', ?, ?, ?)`, [app.id, JSON.stringify([to.email]), subject, html], conn);
+}
+
+export interface EsgDecision {
+  byName: string;
+  approvedCategory: 'A' | 'B' | 'C';
+  recommendedCategory: 'A' | 'B' | 'C' | null;
+  categoryChangeReason: string | null;
+  comment: string | null;
+  response: string | null;
+  nextStep: string | null;
+}
+
+/** Subject and HTML body telling the RM or supervisor what the ESG Unit decided. Typed text is escaped. */
+export function composeDecisionEmail(app: ApplicationView, d: EsgDecision, toName: string, appUrl: string) {
+  const customer = app.fields.customerName ?? 'Unnamed customer';
+  const subject = oneLine(`ESRM ${app.referenceNo}: ESG decision, Category ${d.approvedCategory} – ${customer}`).slice(0, 300);
+  const link = `${appUrl.replace(/\/$/, '')}/applications/${app.id}`;
+  const rows: [string, string][] = [
+    ['Reference', app.referenceNo],
+    ['Customer', customer],
+    ['Approved category', `Category ${d.approvedCategory}${d.recommendedCategory && d.recommendedCategory !== d.approvedCategory ? ` (the form recommended Category ${d.recommendedCategory})` : ''}`],
+  ];
+  if (d.categoryChangeReason) rows.push(['Reason for the change', d.categoryChangeReason]);
+  if (d.comment) rows.push(['Comment', d.comment]);
+  if (d.response) rows.push(['Response', d.response]);
+  if (d.nextStep) rows.push(['Next step', d.nextStep]);
+  const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a">
+<p>Dear ${esc(toName)},</p>
+<p>${esc(d.byName)} of the ESG Unit has completed the review of this application.</p>
+<table cellpadding="4" style="border-collapse:collapse">${rows
+    .map(([k, v]) => `<tr><td style="color:#475569;padding-right:12px;vertical-align:top">${esc(k)}</td><td><strong style="white-space:pre-wrap">${esc(v)}</strong></td></tr>`)
+    .join('')}</table>
+<p><a href="${esc(link)}">Open the application</a> (sign-in required). The full form and review history are attached as a PDF.</p>
+</body></html>`;
+  return { subject, html };
+}
+
+/** Queues the decision email for one person inside the same transaction. No address on file: the inbox message still reaches them. */
+export async function enqueueDecisionEmail(conn: PoolConnection, app: ApplicationView, to: { displayName: string; email: string | null }, d: EsgDecision): Promise<void> {
+  if (!to.email) return;
+  const { subject, html } = composeDecisionEmail(app, d, to.displayName, env().APP_URL);
+  await execute(`INSERT INTO email_outbox (application_id, kind, recipients, subject, body_html) VALUES (?, 'ESG_DECISION', ?, ?, ?)`, [app.id, JSON.stringify([to.email]), subject, html], conn);
 }
 
 interface OutboxRow {

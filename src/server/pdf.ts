@@ -70,6 +70,7 @@ export async function renderApplicationPdf(app: ApplicationView, attachments: re
     ['Submitted', formatDateTime(app.submittedAt)],
     ['Relationship Manager', app.rmName],
     ['Rule set version', String(app.official?.ruleSetVersion ?? result.ruleSetVersion)],
+    ...(app.approvedCategory ? ([['ESG-approved category', `Category ${app.approvedCategory}`]] as [string, string][]) : []),
   ];
   for (const [k, v] of meta) doc.font('Helvetica-Bold').fontSize(10).text(`${k}: `, { continued: true }).font('Helvetica').text(safe(v));
   doc.moveDown(0.4);
@@ -112,7 +113,15 @@ export async function renderApplicationPdf(app: ApplicationView, attachments: re
     for (const r of reviews) {
       const what = r.action === 'SIGNED' ? signedLabel(r.userName) : r.action === 'SENT_BACK' ? `${r.userName} - Sent back` : `${r.userName} - Completed`;
       doc.font('Helvetica-Bold').fontSize(10).text(safe(`${what}  ·  ${formatDateTime(r.createdAt)}`), { width });
-      if (r.comment) doc.font('Helvetica').fontSize(10).text(safe(r.comment), { width });
+      const details: [string, string | null][] = [
+        ['Approved category', r.approvedCategory ? `Category ${r.approvedCategory}${r.recommendedCategory && r.recommendedCategory !== r.approvedCategory ? ` (the form recommended Category ${r.recommendedCategory})` : ''}` : null],
+        ['Reason for the change', r.categoryChangeReason],
+        ['Comment', r.comment],
+        ['Response', r.response],
+        ['Next step', r.nextStep],
+        ['Sent back to', r.sentBackTo === 'RM' ? 'the RM' : r.sentBackTo === 'SUPERVISOR' ? 'the supervisor' : r.sentBackTo === 'BOTH' ? 'the RM and the supervisor' : null],
+      ];
+      for (const [label, value] of details) if (value) doc.font('Helvetica').fontSize(10).text(safe(`${label}: ${value}`), { width });
       doc.moveDown(0.35);
     }
   }

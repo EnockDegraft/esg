@@ -26,6 +26,7 @@ export default async function ApplicationPage({ params, searchParams }: Props) {
     : null;
   if (!application) notFound();
 
+  const isEsg = hasRole(user.roles, ['ESG']);
   const isPickedSupervisor =
     application.status === "WITH_SUPERVISOR" &&
     application.supervisorUserId === user.id &&
@@ -37,7 +38,11 @@ export default async function ApplicationPage({ params, searchParams }: Props) {
         applicationId={application.id}
         status={application.status}
         reviews={await listReviews(application.id)}
+        submittedAt={application.submittedAt}
+        approvedCategory={application.approvedCategory}
+        canEdit={application.editable}
         supervisorName={isPickedSupervisor ? user.displayName : null}
+        esg={isEsg ? { recommended: application.official?.category ?? null, hasSupervisor: application.supervisorUserId !== null } : null}
       />
       <ApplicationForm
         id={application.id}

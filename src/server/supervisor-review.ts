@@ -71,7 +71,7 @@ export async function sendBackToRm(id: number, user: SessionUser, comment: strin
       { action: 'application.sent_back_by_supervisor', userId: user.id, username: user.username, entityType: 'application', entityId: id, after: { referenceNo: app.referenceNo, status: 'DRAFT' }, ip },
       conn,
     );
-    await enqueueSendBackEmail(conn, app, rm?.email ?? null, user.displayName, comment);
+    if (rm) await enqueueSendBackEmail(conn, app, rm, user.displayName, comment);
     await notify(conn, [app.rmUserId], id, `${user.displayName} sent ${app.referenceNo} (${customerOf(app)}) back to you: ${comment}`);
   });
 }

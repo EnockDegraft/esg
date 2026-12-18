@@ -20,6 +20,8 @@ export interface ApplicationView {
   rmUserId: number;
   /** The supervisor the RM picked on submit. */
   supervisorUserId: number | null;
+  /** The category the ESG Unit settled on. Null until they complete the application. */
+  approvedCategory: Category | null;
   rmName: string;
   formVersion: number;
   rowVersion: number;
@@ -75,6 +77,7 @@ type Row = Record<DraftField, unknown> & {
   rm_user_id: number;
   supervisor_user_id: number | null;
   branch_id: number | null;
+  approved_category: Category | null;
   rm_name: string;
   form_version: number;
   row_version: number;
@@ -132,6 +135,7 @@ function toView(row: Row, viewer: SessionUser | null, extra: Pick<ApplicationVie
     status: row.status,
     rmUserId: row.rm_user_id,
     supervisorUserId: row.supervisor_user_id === null ? null : Number(row.supervisor_user_id),
+    approvedCategory: row.approved_category,
     rmName: row.rm_name,
     formVersion: row.form_version,
     rowVersion: row.row_version,
@@ -147,11 +151,14 @@ function toView(row: Row, viewer: SessionUser | null, extra: Pick<ApplicationVie
 /**
  * Who may see an application: its RM always. Once it is no longer a draft, also admins, the ESG Unit
  * (only once it has reached them), and a supervisor of the branch it was started in or the one the RM picked.
+ * A draft that was sent back (it has a submitted date) stays visible to that supervisor, read-only.
+ * Keep this in step with applicationScope().
  */
-export function canView(row: Pick<Row, 'rm_user_id' | 'supervisor_user_id' | 'status' | 'branch_id'>, viewer: SessionUser): boolean {
+export function canView(row: Pick<Row, 'rm_user_id' | 'supervisor_user_id' | 'status' | 'branch_id' | 'submitted_at'>, viewer: SessionUser): boolean {
   if (row.rm_user_id === viewer.id) return true;
-  if (row.status === 'DRAFT') return false;
-  if (hasRole(viewer.roles, ['ADMIN'])) return true;
+  const isDraft = row.status === 'DRAFT';
+  if (isDraft && row.submitted_at === null) return false;
+  if (hasRole(viewer.roles, ['ADMIN'])) return !isDraft;
   if (hasRole(viewer.roles, ['ESG'])) return ESG_STATUSES.includes(row.status);
   if (!hasRole(viewer.roles, ['SUPERVISOR'])) return false;
   return row.supervisor_user_id === viewer.id || (viewer.branchId !== null && row.branch_id === viewer.branchId);
@@ -203,7 +210,7 @@ export async function createDraft(user: SessionUser, ip: string | null): Promise
 
 async function load(id: number, viewer: SessionUser | null): Promise<ApplicationView | null> {
   const [row] = await query<Row>(
-    `SELECT a.id, a.reference_no, a.status, a.rm_user_id, a.supervisor_user_id, a.branch_id, u.display_name AS rm_name, a.form_version, a.row_version, a.updated_at,
+    `SELECT a.id, a.reference_no, a.status, a.rm_user_id, a.supervisor_user_id, a.branch_id, a.approved_category, u.display_name AS rm_name, a.form_version, a.row_version, a.updated_at,
             a.submitted_at, a.rm_attested_at, ${SELECT_FIELDS}
        FROM applications a JOIN users u ON u.id = a.rm_user_id
       WHERE a.id = ?`,

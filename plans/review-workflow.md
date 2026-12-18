@@ -1,6 +1,6 @@
 # Review workflow plan: RM → Supervisor → ESG
 
-Status: **phases 1 and 2 built.** Phases 3 to 5 are not started. Each phase is built, tested and confirmed before the next one starts.
+Status: **phases 1 to 3 built.** Phases 4 and 5 are not started (parts of phase 4 came early, see the phase 3 notes). Each phase is built, tested and confirmed before the next one starts.
 Items marked **(open)** need a decision before the phase that uses them.
 
 ## What exists today
@@ -77,7 +77,7 @@ Each phase ends with typecheck, tests, build and a local commit. I push only whe
 2. **Supervisor review. (Built, migration 006.)** The supervisor opens it, adds a comment, signs ("Name - Signed") and submits to ESG
    (sends the existing ESG email and PDF), or sends it back to the RM with a comment.
    The comment and signature show on the application and in the PDF.
-3. **ESG review.** ESG sees `WITH_ESG` applications and can change the category with a reason. The form follows
+3. **ESG review. (Built, migration 007.)** ESG sees `WITH_ESG` applications and can change the category with a reason. The form follows
    the table above, and ESG can complete the application or send it back to the RM and/or supervisor.
    Category B and the Category A response notify the RM and supervisor by email and inbox.
 4. **What RM and supervisor see.** The approved category, ESG comments, next step and a short history
@@ -104,6 +104,23 @@ Each phase ends with typecheck, tests, build and a local commit. I push only whe
 - Only the supervisor the RM picked can act. Other supervisors in the branch can view only.
 - Once sent back, the application is the RM's draft again, so the supervisor can no longer open it until it is resubmitted.
   Their comment stays in the history.
+
+## Phase 3 notes
+
+- ESG sees "ESG Unit review" on an application that is `WITH_ESG`, `REFERRED` or `COMPLETED`.
+- **Complete:** the final category is chosen (the rules engine's recommendation is preselected). Changing it needs a reason.
+  What else is required follows the final category: A needs a comment, a response and the next step; B a comment and
+  the next step; C nothing (the comment is optional). Fields the final category does not use are not stored.
+  The status becomes `COMPLETED` and `approved_category` is set. The RM and supervisor get an inbox message and an email
+  (with the PDF) with the category, comment, response and next step. An exclusion-list referral has no recommendation,
+  so no reason is needed to set its category.
+- **Send back:** to the RM, the supervisor, or both, always with a comment. To the supervisor alone: status
+  `WITH_SUPERVISOR`, theirs to review again. To the RM, or both: status `DRAFT` (the RM edits and resubmits; a
+  supervisor who is also told can read it). Sending back withdraws an earlier decision (`approved_category` is cleared).
+  It works from `WITH_ESG`, `REFERRED` and `COMPLETED`. An exclusion-list referral has no supervisor, so only "the RM".
+- A draft that was sent back keeps its submitted date, so its supervisor can still open it (read-only).
+- Came early from phase 4: the approved category and the ESG comments show at the top of the application for everyone
+  who can see it, and the list shows the approved category (or the recommendation until then).
 
 ## Who may do what
 

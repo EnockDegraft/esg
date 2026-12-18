@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { requireUser } from '@/server/auth/current-user';
 import { hasRole } from '@/server/auth/roles';
 import type { ApplicationStatus } from '@/server/applications';
+import { applicationScope } from '@/server/application-scope';
 import { query } from '@/server/db';
 import { NewApplicationButton } from './NewApplicationButton';
 
@@ -29,27 +30,11 @@ const BADGE = { A: 'border-rose-200 bg-rose-100 text-rose-900', B: 'border-amber
 
 export default async function ApplicationsPage() {
   const user = await requireUser();
-  const isAdmin = hasRole(user.roles, ['ADMIN']);
-  const isEsg = hasRole(user.roles, ['ESG']);
-  const isSupervisor = hasRole(user.roles, ['SUPERVISOR']) && user.branchId !== null;
-  const seesOthers = isAdmin || isEsg || isSupervisor;
-
-  // RMs see their own forms. Admins see every submitted form. The ESG Unit sees the ones that have reached it.
-  // A supervisor sees the submitted ones from their own branch, and any the RM picked them for.
-  // Keep this in step with canView().
-  let scope = 'a.rm_user_id = ?';
-  let params = [user.id];
-  if (isAdmin) {
-    scope = "a.status <> 'DRAFT' OR a.rm_user_id = ?";
-  } else if (isEsg) {
-    scope = "a.status IN ('WITH_ESG', 'COMPLETED', 'REFERRED') OR a.rm_user_id = ?";
-  } else if (isSupervisor) {
-    scope = "(a.status <> 'DRAFT' AND (a.branch_id = ? OR a.supervisor_user_id = ?)) OR a.rm_user_id = ?";
-    params = [user.branchId!, user.id, user.id];
-  }
+  const seesOthers = hasRole(user.roles, ['ADMIN', 'ESG', 'SUPERVISOR']);
+  const { sql: scope, params } = applicationScope(user);
 
   const rows = await query<Row>(
-    `SELECT a.id, a.reference_no, a.customer_name, a.status, a.category, a.updated_at, u.display_name AS rm_name
+    `SELECT a.id, a.reference_no, a.customer_name, a.status, COALESCE(a.approved_category, a.category) AS category, a.updated_at, u.display_name AS rm_name
        FROM applications a JOIN users u ON u.id = a.rm_user_id
       WHERE ${scope}
       ORDER BY a.updated_at DESC
