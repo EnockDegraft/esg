@@ -124,6 +124,16 @@ Each phase ends with typecheck, tests, build and a local commit. I push only whe
 - Came early from phase 4: the approved category and the ESG comments show at the top of the application for everyone
   who can see it, and the list shows the approved category (or the recommendation until then).
 
+## Added after phase 3
+
+- **Review before you submit (built).** The RM's last button is now "Review and submit". It opens a full-screen review:
+  a warning that the application cannot be edited afterwards, the recommended category, who it goes to, and every answer
+  as it will be sent. "Back to the form" returns to editing; "Submit to supervisor" (or "to the ESG Unit" for an
+  exclusion-list referral) submits. The attestation tick box and the supervisor choice stay on page 6.
+- **Decided, not built yet:** no withdraw option; reminders for applications that wait too long (configurable).
+- **Waiting for answers before building:** RM picks any AD user as supervisor; re-opening; the ESG officer editing the form;
+  reminder settings.
+
 ## Who may do what
 
 | Action | Who | When |

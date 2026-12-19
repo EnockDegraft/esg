@@ -22,12 +22,13 @@ import {
   totalExposure,
 } from '@/applications/fields';
 import { missingRegulatoryAttachments, type AttachmentInfo } from '@/applications/attachments';
-import { ATTESTATION_TEXT } from '@/applications/summary';
+import { ATTESTATION_TEXT, buildSummary } from '@/applications/summary';
 import { CategoryPanel, type OfficialView } from './CategoryPanel';
 import { DocumentUpload } from './DocumentUpload';
 import { ExclusionSection } from './ExclusionSection';
 import { QuestionSections } from './QuestionSections';
 import { RegulatorySection } from './RegulatorySection';
+import { ReviewBeforeSubmit } from './ReviewBeforeSubmit';
 import { PAGES, type PageNo, pageSections } from './pages';
 
 const AUTOSAVE_DELAY_MS = 800;
@@ -113,6 +114,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
   const [supervisorId, setSupervisorId] = useState<number | null>(
     props.supervisors.find((s) => s.id === props.supervisorUserId)?.id ?? (props.supervisors.length === 1 ? props.supervisors[0]!.id : null),
   );
+  const [reviewing, setReviewing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [cancelling, setCancelling] = useState(false);
@@ -723,14 +725,9 @@ export function ApplicationForm(props: ApplicationFormProps) {
               </div>
             ) : (
               <>
-                <button type="button" onClick={() => void submit()} disabled={submitting || readOnly} className={`${primaryButton} w-full sm:w-auto`}>
-                  {submitting ? 'Submitting…' : result.blocked ? 'Submit' : 'Submit to supervisor'}
+                <button type="button" onClick={() => setReviewing(true)} disabled={readOnly} className={`${primaryButton} w-full sm:w-auto`}>
+                  Review and submit
                 </button>
-                {submitError && (
-                  <p role="alert" className="text-sm text-red-700 sm:text-right">
-                    {submitError}
-                  </p>
-                )}
               </>
             )
           ) : (
@@ -742,6 +739,19 @@ export function ApplicationForm(props: ApplicationFormProps) {
           )}
         </div>
       </div>
+
+      {reviewing && (
+        <ReviewBeforeSubmit
+          sections={buildSummary({ fields, answers: values.answers, comments: values.comments, attachments, result, category: result.category, rmAttestedAt: null })}
+          categoryText={result.blocked ? 'Referred to the ESG Unit (exclusion list)' : result.category ? `Category ${result.category}` : 'Not yet determined'}
+          goesTo={result.blocked ? 'The ESG Unit' : (props.supervisors.find((s) => s.id === supervisorId)?.displayName ?? 'Your supervisor')}
+          submitting={submitting}
+          error={submitError}
+          submitLabel={result.blocked ? 'Submit to the ESG Unit' : 'Submit to supervisor'}
+          onBack={() => setReviewing(false)}
+          onSubmit={() => void submit()}
+        />
+      )}
     </main>
   );
 }
