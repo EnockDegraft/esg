@@ -51,7 +51,7 @@ export async function POST(req: Request) {
   await recordAttempt(username, ip, true);
   await audit({ action: 'auth.login', userId: id, username, ip });
 
-  const res = NextResponse.json({ ok: true });
+  const res = NextResponse.json({ ok: true , Message: 'Signed In Successfully', userId: id, username, sessionExpiresAt: session.expiresAt });
   res.cookies.set(SESSION_COOKIE, session.token, sessionCookieOptions(session.expiresAt));
   return res;
 }

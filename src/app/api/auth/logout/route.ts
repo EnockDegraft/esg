@@ -14,7 +14,7 @@ export async function POST(req: Request) {
     await deleteSession(token);
     if (user) await audit({ action: 'auth.logout', userId: user.id, username: user.username, ip: clientIp(req.headers) });
   }
-  const res = NextResponse.redirect(new URL('/login', req.url), 303);
+  const res = NextResponse.redirect(new URL('/login', req.url), 200);
   res.cookies.delete(SESSION_COOKIE);
   return res;
 }

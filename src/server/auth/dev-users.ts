@@ -13,7 +13,7 @@ export interface DemoUser extends DirectoryUser {
  */
 export const DEV_USERS: DemoUser[] = [
   { username: 'rm.test', displayName: 'Test RM', email: 'rm.test@example.invalid', branchName: 'ABEKA LAPAZ', roles: ['RM'] },
-  { username: 'rm2.test', displayName: 'Second Test RM', email: 'rm2.test@example.invalid', branchName: 'KUMASI ADUM', roles: ['RM'] },
+  { username: 'rm2.test', displayName: 'Second Test RM', email: 'rm2.test@example.invalid', branchName: 'KUMASI ADUM', roles: ['RM','SUPERVISOR'] },
   { username: 'supervisor.test', displayName: 'Test Supervisor', email: 'supervisor.test@example.invalid', branchName: 'ACHIMOTA', roles: ['SUPERVISOR'] },
   { username: 'supervisor2.test', displayName: 'Abeka Lapaz Supervisor', email: 'supervisor2.test@example.invalid', branchName: 'ABEKA LAPAZ', roles: ['SUPERVISOR'] },
   { username: 'supervisor3.test', displayName: 'Kumasi Adum Supervisor', email: 'supervisor3.test@example.invalid', branchName: 'KUMASI ADUM', roles: ['SUPERVISOR'] },
